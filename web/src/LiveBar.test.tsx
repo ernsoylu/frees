@@ -369,6 +369,25 @@ it('a lab opens with its timeline on each new autorun value, and the applied lin
   expect(spy.dispose).toHaveBeenCalled()
 })
 
+it('under reduced motion a lab autorun opens paused at its start, and stepping moves it (M acceptance)', async () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener() {}, removeEventListener() {} }))
+  try {
+    const { driver, spy } = fakeDriver(1000)
+    render(
+      <MantineProvider>
+        <LiveBar blocks={['tank']} tracker={new ModelRevisionTracker()} buildOpen={() => ({ source: 'src', request: '{}' })} driver={driver} lab={{ timeline: [] }} autorun={1} />
+      </MantineProvider>,
+    )
+    await waitFor(() => expect(spy.open).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByLabelText('Run live')).toBeTruthy())
+    expect(spy.advance).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Next sample' }))
+    await waitFor(() => expect(spy.step).toHaveBeenCalledWith('sample'))
+  } finally {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  }
+})
+
 it('a failed request ends a recording failed, and an unsaved recording outlives the bar (L5)', async () => {
   const { driver, spy } = fakeDriver(1000)
   mount(driver)

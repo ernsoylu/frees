@@ -425,12 +425,14 @@ export default function LiveBar({ blocks, tracker, buildOpen, driver: given, onT
     publish(false)
   }
 
+  // Under reduced motion an autorun opens the run paused at its start: stepping replaces play.
+  // Read when the run opens, since a media hook reports its first value only after mount.
   const runAfresh = async () => {
     await null
     if (lab?.speed) setExponent(Math.min(3, Math.max(-2, Math.log10(lab.speed))))
     go('closed')
     clear()
-    if (await open()) go('running')
+    if ((await open()) && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) go('running')
   }
 
   // M1: open afresh and run, once per new `autorun` value (a value present at mount counts).

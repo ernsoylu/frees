@@ -49,7 +49,7 @@ import {
   IconWorld,
 } from '@tabler/icons-react'
 import { notifications } from '@mantine/notifications'
-import { buildShareUrl, clearRawDocumentUrl, clearShareHash, deriveProjectTitle, fetchRawDocument, MAX_SHARE_URL_CHARS, readShareHash, sharedDocumentOf, type SharedDocument } from './share'
+import { buildShareUrl, clearRawDocumentUrl, clearShareHash, deriveProjectTitle, fetchRawDocument, MAX_SHARE_URL_CHARS, readShareHash, sharedDocumentOf, timelineOfLog, type SharedDocument } from './share'
 import { openPrintReport } from './report'
 import {
   check,
@@ -179,7 +179,7 @@ const GettingStartedModal = lazy(() => import('./GettingStartedModal'))
 import { DEFAULT_EXAMPLE_TEXT } from './defaultExample'
 import type { Example } from './examples'
 import { lessonFor, LESSONS, type Lesson } from './lessons'
-import type { LabResult } from './labs'
+import type { LabResult, LabTimelineEntry } from './labs'
 import { clearExampleParam, EMBED, fullAppUrl } from './embed'
 import type { EquationEditorHandle } from './EquationEditor'
 const EquationEditor = lazy(() => import('./EquationEditor'))
@@ -365,7 +365,7 @@ const SHARED_BOOT: { doc: SharedDocument; conflicts: boolean } | null = (() => {
   return { doc: shared, conflicts: saved?.text != null && saved.text !== shared.text }
 })()
 /** I6: a link that carries lesson settings, not only the document. */
-const carriesSettings = (d: SharedDocument) => d.lesson !== undefined || d.sliders !== undefined
+const carriesSettings = (d: SharedDocument) => d.lesson !== undefined || d.sliders !== undefined || d.timeline !== undefined
 
 // Capture before effects consume the URL; valid #share= links take precedence.
 const RAW_DOCUMENT_URL = new URLSearchParams(globalThis.location.search).get('url')
@@ -465,6 +465,7 @@ export default function App() {
   const currentSlicesRef = useRef<(() => ProjectSlices) | null>(null)
   // The open lesson is declared further down too.
   const shareLessonRef = useRef<string | undefined>(undefined)
+  const shareLiveLogRef = useRef<{ time: number; name: string; value: number }[] | null>(null)
   const copyShareUrl = useCallback((url: string, notes: string[]) => {
     navigator.clipboard.writeText(url).then(
       () => notifications.show({
@@ -482,11 +483,15 @@ export default function App() {
     // the pinned sliders; say what stays behind.
     const slices = currentSlicesRef.current?.()
     const notes = slices ? projectOnlyNotes(buildProject({ ...slices, sliders: [] })) : []
-    const extras = { lesson: shareLessonRef.current, sliders: slices?.sliders }
+    // M2: a live run's input changes travel as an experiment, with the sliders the run opened with.
+    const log = shareLiveLogRef.current
+    const timeline = log?.length ? timelineOfLog(log) : undefined
+    const sliders = timeline && liveOpenSlidersRef.current.length ? liveOpenSlidersRef.current : slices?.sliders
+    const extras = { lesson: shareLessonRef.current, sliders, timeline }
     const url = buildShareUrl(textRef.current, undefined, extras)
     if (url !== null) return copyShareUrl(url, notes)
     // I6: past the cap the fallback is explicit, never a silently shorter link.
-    const bare = extras.lesson || extras.sliders?.length ? buildShareUrl(textRef.current) : null
+    const bare = extras.lesson || extras.sliders?.length || timeline ? buildShareUrl(textRef.current) : null
     const id = 'share-too-long'
     notifications.show({
       id,
@@ -502,7 +507,7 @@ export default function App() {
           {bare !== null && (
             <Button mt="xs" size="xs" variant="light" onClick={() => {
               notifications.hide(id)
-              copyShareUrl(bare, [...notes, 'the lesson and the pinned sliders'])
+              copyShareUrl(bare, [...notes, 'the lesson, the pinned sliders and any live experiment'])
             }}>Copy a link to the document alone</Button>
           )}
         </>
@@ -661,6 +666,8 @@ export default function App() {
   // Phase I2: the lesson beside the open gallery example, if it has one.
   const [lesson, setLesson] = useState<Lesson | null>(null)
   useEffect(() => { shareLessonRef.current = lesson?.example }, [lesson])
+  // M2: the input changes of the live run on screen, which a share link carries as an experiment.
+  useEffect(() => { shareLiveLogRef.current = result?.odeTables?.find((t) => t.inputLog?.length)?.inputLog ?? null }, [result])
   // Phase M1: a lesson's live lab. The token opens the Live bar on the lab's
   // timeline and runs it; the grades come from a headless run of the same
   // timeline, which the engine applies at the same rows.
@@ -669,6 +676,10 @@ export default function App() {
   const labRunRef = useRef(0)
   const labOfLesson = labState && lesson && labState.for === lesson.example ? labState : null
   const labToken = labOfLesson?.token ?? 0
+  // M2: a shared experiment's timeline, kept for the document it came with:
+  // an edit to the text drops it.
+  const [sharedExperiment, setSharedExperiment] = useState<{ text: string; timeline: LabTimelineEntry[] } | null>(null)
+  const experiment = useMemo(() => (sharedExperiment && sharedExperiment.text === text ? { timeline: sharedExperiment.timeline } : null), [sharedExperiment, text])
   const labGrades = labOfLesson?.grades ?? null
   // The engine's overall completion while a solve runs, 0…1, or null when
   // nothing is running. The Solve button paints it as its own background —
@@ -1107,7 +1118,8 @@ export default function App() {
   // the user may have *wanted* the state they are looking at.
   const mirrorCheckedRef = useRef(false)
   useEffect(() => {
-    if (mirrorCheckedRef.current || sharedBoot !== null) return
+    // I4: an embed never reads the visitor's workspace, the mirror included.
+    if (mirrorCheckedRef.current || sharedBoot !== null || EMBED.embed) return
     mirrorCheckedRef.current = true
     const booted = bootRef.current ?? null
     void readAutosaveMirror().then((mirror) => {
@@ -1838,7 +1850,15 @@ export default function App() {
       description: 'Opened from a link', category: 'Shared', text: doc.text,
     })
     if (doc.sliders) setPinnedSliders(doc.sliders)
-    notifications.show({ color: 'teal', title: 'Opened shared document', message: 'Loaded from the link.' })
+    setSharedExperiment(doc.timeline ? { text: doc.text, timeline: doc.timeline } : null)
+    const changes = doc.timeline?.reduce((n, e) => n + e.set.length, 0) ?? 0
+    notifications.show({
+      color: 'teal',
+      title: 'Opened shared document',
+      message: doc.timeline
+        ? `Loaded from the link, with a live experiment: ${changes} input change${changes === 1 ? '' : 's'} from t = ${doc.timeline[0].at} s to ${doc.timeline.at(-1)!.at} s. Solve, then run it live to replay them.`
+        : 'Loaded from the link.',
+    })
   }
 
   // I4: `?example=<id>` opens a gallery example (and its lesson) at boot. A
@@ -3153,6 +3173,48 @@ export default function App() {
     polezero: 'Pole-Zero',
     rootlocus: 'Root Locus',
   }
+  // Phase K3/M1/M2: the Live bar. A lesson's lab runs on its timeline; a shared
+  // experiment's timeline replays on any live run of the document it came with.
+  // M2: an embed may autorun only an approved lesson's lab (`?autorun`), once the visitor has solved it.
+  const embedLab = EMBED.embed && EMBED.autorun && lesson?.lab && result?.success ? lesson.lab : null
+  const liveBar = liveBlocks.length > 0 ? (
+    <Suspense fallback={null}>
+      <LiveBar
+        blocks={liveBlocks}
+        tracker={modelRevisionRef.current}
+        buildOpen={buildLiveOpen}
+        lab={labToken && lesson?.lab ? lesson.lab : embedLab ?? experiment}
+        autorun={labToken || (embedLab ? 1 : 0)}
+        onTimelineApplied={followTimeline}
+        onTable={publishLiveTable}
+        inputRef={liveInputRef}
+        onInputsReset={() => {
+          const opening = Object.fromEntries(liveCanvas.inputs.map((i) => [i.variable.toLowerCase(), i.value]))
+          liveAppliedRef.current = new Map([...liveOpenSlidersRef.current.map((p) => [p.name.toLowerCase(), p.value] as const), ...Object.entries(opening)])
+          setPinnedSliders(liveOpenSlidersRef.current)
+          setLiveCanvas((c) => ({ ...c, values: opening }))
+        }}
+        onOpenChange={setLiveOpen}
+        onRows={setLiveRows}
+        onInputsSettled={(lines, applied) => {
+          const names = lines.map((l) => l.split('=')[0].trim().toLowerCase())
+          if (applied) {
+            lines.forEach((l, i) => liveAppliedRef.current.set(names[i], Number.parseFloat(l.split('=')[1])))
+            return
+          }
+          setPinnedSliders((prev) => prev.map((p) => {
+            const value = liveAppliedRef.current.get(p.name.toLowerCase())
+            return names.includes(p.name.toLowerCase()) && value !== undefined ? { ...p, value } : p
+          }))
+          setLiveCanvas((c) => ({
+            ...c,
+            values: { ...c.values, ...Object.fromEntries(names.flatMap((n) => (n in c.values ? [[n, liveAppliedRef.current.get(n) ?? c.values[n]]] : []))) },
+          }))
+        }}
+      />
+    </Suspense>
+  ) : null
+
   const panelContent: Record<string, ReactNode> = {
     equations: (
       <div style={editorPanelPad}>
@@ -3435,43 +3497,7 @@ export default function App() {
                     />
                   </Suspense>
                 )}
-                {liveBlocks.length > 0 && (
-                  <Suspense fallback={null}>
-                    <LiveBar
-                      blocks={liveBlocks}
-                      tracker={modelRevisionRef.current}
-                      buildOpen={buildLiveOpen}
-                      lab={labToken && lesson?.lab ? lesson.lab : null}
-                      autorun={labToken}
-                      onTimelineApplied={followTimeline}
-                      onTable={publishLiveTable}
-                      inputRef={liveInputRef}
-                      onInputsReset={() => {
-                        const opening = Object.fromEntries(liveCanvas.inputs.map((i) => [i.variable.toLowerCase(), i.value]))
-                        liveAppliedRef.current = new Map([...liveOpenSlidersRef.current.map((p) => [p.name.toLowerCase(), p.value] as const), ...Object.entries(opening)])
-                        setPinnedSliders(liveOpenSlidersRef.current)
-                        setLiveCanvas((c) => ({ ...c, values: opening }))
-                      }}
-                      onOpenChange={setLiveOpen}
-                      onRows={setLiveRows}
-                      onInputsSettled={(lines, applied) => {
-                        const names = lines.map((l) => l.split('=')[0].trim().toLowerCase())
-                        if (applied) {
-                          lines.forEach((l, i) => liveAppliedRef.current.set(names[i], Number.parseFloat(l.split('=')[1])))
-                          return
-                        }
-                        setPinnedSliders((prev) => prev.map((p) => {
-                          const value = liveAppliedRef.current.get(p.name.toLowerCase())
-                          return names.includes(p.name.toLowerCase()) && value !== undefined ? { ...p, value } : p
-                        }))
-                        setLiveCanvas((c) => ({
-                          ...c,
-                          values: { ...c.values, ...Object.fromEntries(names.flatMap((n) => (n in c.values ? [[n, liveAppliedRef.current.get(n) ?? c.values[n]]] : []))) },
-                        }))
-                      }}
-                    />
-                  </Suspense>
-                )}
+                {liveBar}
                 <Suspense fallback={null}>
                   <RunsPanel
                     scenarios={scenarios}
@@ -3718,6 +3744,7 @@ export default function App() {
           <Center flex={1}><Text size="sm" c="dimmed">Solve to draw the plot.</Text></Center>
         )}
       </div>
+      {embedLab && liveBar}
       {embedPins.length > 0 && (
         <Suspense fallback={null}>
           <SliderStrip
