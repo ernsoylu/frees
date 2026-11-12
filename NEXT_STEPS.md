@@ -1020,6 +1020,20 @@ entry here is checked off with evidence when it closes.
       - An experiment's lines are in SI, so a slider follows them only when its unit is SI.
       - The live speed is not shared.
   3. **Loss and power block view** (if F agreed a loss convention): blocks filled by Q̇ loss, shaft power, Ṡ_gen or T₀·Ṡ_gen, plus an energy and exergy Sankey.
+  - **M3 done 2026-11-12 (`m3-power-view`).**
+    - **The convention** (`overlay.ts`). A port's power is the engine's flow into it (`Connection::flow_into`) times its across value: V·I, τ·ω, F·v, ṁ·h, or Q̇ itself. Each port counts once, however many wires meet it. A port with no rule or no finite value counts nothing. A block's net is the sum over its ports: positive takes energy out of the network (dissipates, stores, or delivers work or heat no port carries), negative puts it in.
+    - **On the canvas.** "Fill blocks by power" (Overlay; presentation `overlay.power`) tints each block on the diverging scale about zero, scaled to the largest magnitude. The tooltip gives the net in W. It follows the playback sample, as the wire overlay does.
+    - **Sankey** ("Power flow", Plotly's `sankey` trace, now in the partial bundle). Within each connected network, every supplier's net is shared among the blocks taking power in, in proportion.
+      - A first version linked ports along each connection. On `rankine-ideal-cycle` it drew loops: the fluid's ṁ·h only circulates around a closed cycle, and a port's V·I or ṁ·h moves with the ground and the enthalpy reference. A block's net does neither while what enters it leaves, so the Sankey is a balance of nets, not a route along the wires.
+    - **Evidence.**
+      - `overlay.test.ts` +2: V·I, τ·ω, ṁ·h and Q̇ signed into blocks; a doubled wire counts its port once; the Sankey shares supply in proportion, keeps networks apart, and has no loops.
+      - `presentation.test.ts`: `overlay.power` parses, and a non-boolean is repaired.
+      - `e2e/labs.spec.ts` +1. On `rankine-ideal-cycle` the boiler (−2,728,592 W) and pump (−3,034 W) supply the turbine (713,042 W) and condenser (2,018,584 W). They balance within 1 W, and the Sankey has their four nodes.
+    - **In the browser.** On `resistor-bridge-equivalent` the source's −0.047742 W equals the five resistors' sum.
+    - **Ceiling.**
+      - No entropy reaches a port, so there is no Ṡ_gen, T₀·Ṡ_gen or exergy Sankey. That needs an entropy flow at fluid and heat ports, a library change.
+      - A dynamic block that gains mass (a vessel filling) has a net that depends on the enthalpy reference.
+      - The proportional sharing is a balance, not a path: it does not say which supplier fed which block.
   4. **Operating-point cards.** Pump, fan, compressor and valve curves with a live point, rebuilt only when their parameters change.
   - **Acceptance.**
     - Each lab has graded reference outputs and a reproducible reset and input timeline.

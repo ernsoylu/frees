@@ -2,7 +2,8 @@
 // against its references and runs from the keyboard; under reduced motion it
 // opens paused and steps; a shared lesson opens unsolved at the sliders its
 // run started from and replays its experiment; an embed autoruns an approved
-// lab only after the visitor solves, and never touches their workspace.
+// lab only after the visitor solves, and never touches their workspace. M3:
+// blocks fill by the net power at their ports, and the Sankey balances them.
 //
 // Run:  npm run build && npx playwright test e2e/labs.spec.ts --project=chromium
 import { expect, test, type Page } from '@playwright/test'
@@ -112,4 +113,27 @@ test('M2: an embed autoruns an approved lab once the visitor solves, and leaves 
   await expect(page.getByText('A newer autosave exists in browser storage')).toHaveCount(0)
   await page.waitForTimeout(1500)
   expect(await page.evaluate(() => localStorage.getItem('frees.project'))).toBe(mine)
+})
+
+test('M3: blocks fill by net port power, and the power flow balances suppliers against the blocks taking power in', async ({ page }) => {
+  await page.goto('/?example=rankine-ideal-cycle')
+  const ask = page.getByRole('dialog', { name: 'Unsaved Changes' })
+  await ask.waitFor({ timeout: 5000 }).then(() => ask.getByRole('button', { name: "Don't Save" }).click(), () => {})
+  await page.keyboard.press('F2')
+  await expect(page.getByText('Solved', { exact: true })).toBeVisible({ timeout: 120_000 })
+  await page.getByRole('button', { name: /^Schematic/ }).first().click()
+  await page.getByRole('button', { name: 'Overlay', exact: true }).click()
+  await page.getByRole('switch', { name: 'Fill blocks by power' }).check({ force: true })
+  await page.keyboard.press('Escape')
+  const net = async (block: string) => Number(await page.locator(`[data-node="${block}"] [data-power]`).getAttribute('data-power'))
+  // The boiler's heat and the pump's work go in; the turbine's work and the condenser's heat come out, and they balance.
+  const [pump, boiler, turb, cond] = [await net('pump'), await net('boiler'), await net('turb'), await net('cond')]
+  expect(boiler).toBeCloseTo(-2728592, -1)
+  expect(pump).toBeCloseTo(-3033.89, 0)
+  expect(turb).toBeCloseTo(713042.4, -1)
+  expect(cond).toBeCloseTo(2018583.5, -1)
+  expect(Math.abs(pump + boiler + turb + cond)).toBeLessThan(1)
+  await page.getByTestId('power-legend').getByRole('button', { name: 'Power flow' }).click()
+  const flow = page.getByRole('dialog', { name: 'Power flow' })
+  await expect(flow.locator('.node-label')).toHaveText(['pump', 'turb', 'cond', 'boiler'], { timeout: 30_000 })
 })
