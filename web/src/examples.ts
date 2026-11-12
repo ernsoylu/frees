@@ -4386,6 +4386,204 @@ PLOT 'Body against road'
   x = y_r
   y = z_s
 END`,
+  },
+  {
+    id: 'lab-refrigeration',
+    title: 'Lab — refrigeration start-up on P-h',
+    description: 'A graded live lab: an R134a unit pulls a cold room down while its states trace paths on the P-h chart; halve the compressor live and watch the room settle warmer. Run it live from the lesson panel. Solve (F2).',
+    category: 'Labs',
+    text: `// frees-language: 2
+{ Lab — refrigeration start-up on P-h.
+
+  A cold room of heat capacity C_room, with a conductance UA to the
+  ambient, is pulled down from the ambient temperature by an R134a
+  vapour-compression unit. The evaporator runs dT_e below the room and the
+  condenser at T_c. The compressor moves a fixed volume V_dot of the
+  saturated vapour it draws, so as the room cools the suction density
+  falls, the mass flow falls with it, and the cooling capacity
+  Q_e = m_dot*(h_1 - h_4) shrinks. The states trace their paths on the
+  P-h chart as the evaporating pressure drops.
+
+  The room settles where the capacity meets the heat gain,
+    UA*(T_amb - T_ss) = V_dot*rho_1(T_ss - dT_e)*(h_1 - h_4),
+  which the steady equations after the DYNAMIC block solve as the
+  lab's reference.
+
+  Source: Y. A. Cengel and M. A. Boles, Thermodynamics: An Engineering
+  Approach, McGraw-Hill (the vapour-compression refrigeration cycle). }
+
+T_amb  = 303.15 [K]        { ambient around the room }
+T_c    = 313.15 [K]        { condensing temperature }
+dT_e   = 10 [K]            { evaporator approach below the room }
+eta_c  = 0.75              { isentropic efficiency of the compressor }
+V_dot  = 0.004 [m^3/s]     { compressor displacement: the lab's slider }
+UA     = 150 [W/K]         { room envelope conductance }
+C_room = 2e5 [J/K]         { heat capacity of the room and its contents }
+
+DYNAMIC pulldown (method = ida, time = 0 .. 10000, points = 1001)
+  T_e   = T_room - dT_e
+  P_e   = P_sat(R134a, T=T_e)
+  P_c   = P_sat(R134a, T=T_c)
+  h_1   = Enthalpy(R134a, T=T_e, x=1)    { saturated vapour leaving the evaporator }
+  s_1   = Entropy(R134a, T=T_e, x=1)
+  rho_1 = Density(R134a, T=T_e, x=1)
+  h_2   = h_1 + (Enthalpy(R134a, P=P_c, s=s_1) - h_1)/eta_c
+  h_3   = Enthalpy(R134a, T=T_c, x=0)    { saturated liquid leaving the condenser }
+  h_4   = h_3                            { throttling }
+  m_dot = V_dot*rho_1
+  Q_e   = m_dot*(h_1 - h_4)
+  C_room*der(T_room) = UA*(T_amb - T_room) - Q_e
+  T_room(0) = T_amb
+END
+
+{ The steady room: capacity equals the envelope gain. }
+T_ess   = T_ss - dT_e
+h_1ss   = Enthalpy(R134a, T=T_ess, x=1)
+rho_1ss = Density(R134a, T=T_ess, x=1)
+h_3ss   = Enthalpy(R134a, T=T_c, x=0)
+UA*(T_amb - T_ss) = V_dot*rho_1ss*(h_1ss - h_3ss)
+
+{ CHECK T_ss 270.521849526338 1e-6 }
+PLOT 'Start-up on P-h'
+  kind = property
+  fluid = R134a
+  diagram = 'P-h'
+  overlaystates = false
+  x = h_1, h_2, h_3, h_4     { paired in order with y: one path per state }
+  y = P_e, P_c, P_c, P_e
+END`,
+  },
+  {
+    id: 'lab-battery-windup',
+    title: 'Lab — battery load step and PID anti-windup',
+    description: 'A graded live lab: a PI-controlled chiller holds a battery pack until a load step saturates the valve; back-calculation stops the integrator winding up. Run it live from the lesson panel. Solve (F2).',
+    category: 'Labs',
+    text: `// frees-language: 2
+{ Lab — a battery load step and PID anti-windup.
+
+  A battery pack of heat capacity C_pack makes Q_load of heat and loses a
+  little to the ambient through UA_amb. A chiller loop cools it: water
+  at T_in flows at u*m_max through a plate exchanger of effectiveness
+  eps, so it removes Q_c = u*m_max*cp_c*eps*(T_pack - T_in). A PI
+  controller sets the valve u between 0 and 1 to hold T_set.
+
+  When the load steps beyond what the chiller can remove, the valve
+  saturates fully open and the pack climbs toward
+    Q_peak = m_max*cp_c*eps*(T_hot - T_in) + UA_amb*(T_hot - T_amb).
+  A plain integrator keeps integrating the error all that while (windup),
+  so when the load drops it holds the valve open long after the pack is
+  back at T_set and undercools it. Back-calculation feeds (u - v)/T_t
+  into the integrator, which stops the windup: the smaller the tracking
+  time T_t, the sooner the integrator follows the saturated valve.
+
+  Source: K. J. Astrom and T. Hagglund, Advanced PID Control, ISA, 2006
+  (integrator windup and back-calculation). }
+
+C_pack = 20000 [J/K]       { pack heat capacity }
+UA_amb = 5 [W/K]           { pack to ambient }
+T_amb  = 298.15 [K]
+T_in   = 288.15 [K]        { chilled water supply }
+m_max  = 0.05 [kg/s]       { chilled water flow, valve fully open }
+eps    = 0.6               { exchanger effectiveness }
+cp_c   = Cp(Water, T=T_in, P=200000 [Pa])
+Q_load = 1500 [W]          { pack heat: the lab steps it }
+Q_peak = 4000 [W]          { the step the lab applies }
+T_set  = 308.15 [K]        { set point }
+K_p    = 2 [1/K]           { proportional gain }
+T_i    = 100 [s]           { integral time }
+T_t    = 20 [s]            { tracking time: the lab's slider }
+
+{ The valve opening that holds T_set at Q_load: where the run starts. }
+u_0 = (Q_load + UA_amb*(T_amb - T_set))/(m_max*cp_c*eps*(T_set - T_in))
+
+DYNAMIC load (method = ida, time = 0 .. 2400, points = 2401)
+  e   = T_pack - T_set
+  v   = K_p*e + z                        { unsaturated PI output }
+  u   = min(max(v, 0), 1)                { the valve }
+  der(z) = K_p*e/T_i + (u - v)/T_t       { integrator with back-calculation }
+  Q_c = u*m_max*cp_c*eps*(T_pack - T_in)
+  C_pack*der(T_pack) = Q_load - Q_c + UA_amb*(T_amb - T_pack)
+  T_pack(0) = T_set
+  z(0) = u_0
+END
+
+{ The pack with the valve fully open under Q_peak. }
+Q_peak = m_max*cp_c*eps*(T_hot - T_in) + UA_amb*(T_hot - T_amb)
+
+{ CHECK u_0 0.577028520203865 1e-9 }
+{ CHECK T_hot 319.15034603893 1e-6 }
+PLOT 'Pack temperature'
+  kind = xy
+  x = time
+  y = T_pack
+END`,
+  },
+  {
+    id: 'lab-air-mixing',
+    title: 'Lab — outdoor-air mixing on the psychrometric chart',
+    description: 'A graded live lab: a ventilated room and its mixed supply trace paths on the psychrometric chart; raise the outdoor-air fraction live and watch the room cool and dry. Run it live from the lesson panel. Solve (F2).',
+    category: 'Labs',
+    text: `// frees-language: 2
+{ Lab — outdoor-air mixing on the psychrometric chart.
+
+  A ventilated room holds m_room of dry air. A fan supplies m_dot of dry
+  air, mixed from outdoor air (fraction f_oa) and air returned from the
+  room. Mixing is adiabatic, so humidity ratio and enthalpy per kg of dry
+  air mix in proportion to the flows:
+    w_mix = f_oa*w_out + (1 - f_oa)*w_room,  h_mix likewise.
+  The people and lights in the room add Q_int of heat and m_w of
+  moisture, which leaves as vapour at h_w.
+
+  In the steady state the outdoor part of the supply carries the gains
+  away:
+    w_ss = w_out + m_w/(f_oa*m_dot),
+    h_ss = h_out + (Q_int + m_w*h_w)/(f_oa*m_dot),
+  so more outdoor air brings the room closer to the outdoor state. The
+  chart traces the room and the mixed air as they move.
+
+  Source: ASHRAE Handbook, Fundamentals, ch. 1 (psychrometrics: adiabatic
+  mixing of two streams). }
+
+P      = 101325 [Pa]
+T_out  = 288.15 [K]        { outdoor dry bulb }
+RH_out = 0.8               { outdoor relative humidity }
+f_oa   = 0.2               { outdoor-air fraction: the lab's slider }
+m_dot  = 0.5 [kg/s]        { supply, dry air }
+m_room = 60 [kg]           { dry air in the room }
+Q_int  = 800 [W]           { sensible gains }
+m_w    = 0.0002 [kg/s]     { moisture gains }
+h_w    = 2.5e6 [J/kg]      { enthalpy of the added vapour }
+w_out  = HumRat(AirH2O, T=T_out, P=P, R=RH_out)
+h_out  = Enthalpy(AirH2O, T=T_out, P=P, W=w_out)
+w_0    = HumRat(AirH2O, T=297.15 [K], P=P, R=0.5)     { the room at the start }
+h_0    = Enthalpy(AirH2O, T=297.15 [K], P=P, W=w_0)
+
+DYNAMIC room (method = ida, time = 0 .. 8000, points = 801)
+  w_mix  = f_oa*w_out + (1 - f_oa)*w_room
+  h_mix  = f_oa*h_out + (1 - f_oa)*h_room
+  T_mix  = Temperature(AirH2O, H=h_mix, P=P, W=w_mix)
+  T_room = Temperature(AirH2O, H=h_room, P=P, W=w_room)
+  m_room*der(w_room) = m_dot*(w_mix - w_room) + m_w
+  m_room*der(h_room) = m_dot*(h_mix - h_room) + Q_int + m_w*h_w
+  w_room(0) = w_0
+  h_room(0) = h_0
+END
+
+w_ss = w_out + m_w/(f_oa*m_dot)
+h_ss = h_out + (Q_int + m_w*h_w)/(f_oa*m_dot)
+T_ss = Temperature(AirH2O, H=h_ss, P=P, W=w_ss)
+
+{ CHECK w_ss 0.0105256953110218 1e-12 }
+{ CHECK T_ss 295.89533483557 1e-6 }
+PLOT 'Room and mixed air'
+  kind = psychro
+  overlaystates = false
+  tmin = 10
+  tmax = 30
+  ymax = 0.02
+  x = T_room, T_mix     { paired in order with y: the room and the mixed air }
+  y = w_room, w_mix
+END`,
   }
 ]
 

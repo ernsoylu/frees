@@ -968,7 +968,38 @@ entry here is checked off with evidence when it closes.
       - The labs are lessons, so `lessons.test.ts` checks their manifests and static change. The Book takes every lab (`build-book.mjs`).
     - **In the browser.** On `lab-thermostat`, after Solve, "Run the lab live" played the room at the lab's 100 s/s. The bar showed "dt_band = 4 from t = 3000", the dT_band slider moved to 4 K, and both grades passed: 267.34 s against 267.36 ± 0.1 s, and 539 s against 539 ± 0.2 s.
     - **Ceiling.** A slider follows a timeline line only when the line's unit matches the slider's. The labs write their lines in the sliders' units.
-    - **Next (M1b).** The property-backed labs: refrigeration start-up on P-h, the battery load step with PID anti-windup, and outdoor-air mixing on the psychrometric chart.
+  - **M1b done 2026-11-12 (`m1b-property-labs`): paths on diagrams and the three property-backed labs.** Item 1 is complete.
+    - **Paths on property and psychrometric diagrams** (`plots/fromCode.ts`, `sources.ts`, `figure.ts`). On a `kind = property` or `kind = psychro` PLOT, `x` and `y` list a DYNAMIC block's recorded columns. The lists pair up in order, and each pair is drawn in SI on the diagram's axes as one path, with a marker at its last row. The plot binds to the run's table as an XY plot does. Unequal lists are reported, and the extra names ignored. Before this, diagrams overlaid only solved steady states and the H3 playback cursor, which needs a component network.
+    - **Refrigeration start-up** (`lab-refrigeration`).
+      - **Model.** An R134a unit with a fixed displacement pulls a cold room down from 303 K. The suction density falls as the room cools, so the capacity falls too.
+      - **On P-h.** States 1–4 trace their paths.
+      - **Run.** At 5000 s the displacement halves, from 0.004 to 0.002 m³/s.
+      - **Reference.** The steady balance UA·(T_amb − T) = V̇·ρ₁·(h₁ − h₄), solved with the same properties: 270.52185 K and 279.48631 K.
+      - **Measured.** 270.52476 K and 279.47985 K.
+    - **Battery anti-windup** (`lab-battery-windup`).
+      - **Model.** A PI chiller valve, saturated between 0 and 1, with back-calculation (tracking time T_t on a slider).
+      - **Run.** The load steps from 1500 to 4000 W at 100 s, beyond the open valve, and back at 1600 s.
+      - **Reference.** The fully open balance, solved in the document: T_hot = 319.15035 K. Then the set point, and a 0.3 K bound on the undershoot.
+      - **Measured.** 319.14974 K, a lowest temperature of 308.1528 K, and 308.1528 K at the end.
+      - **Without anti-windup.** With T_t = 10⁶ s the integrator winds up to 296.8 by 1600 s, and the pack falls to 300.1 K.
+    - **Outdoor-air mixing** (`lab-air-mixing`).
+      - **Model.** A ventilated room supplied with adiabatically mixed outdoor and return air (AirH2O), with sensible and moisture gains.
+      - **On the chart.** The room and the mixed air trace their paths.
+      - **Run.** The outdoor fraction rises from 0.2 to 0.5 at 6000 s.
+      - **Reference.** The closed-form steady states w = w_out + ṁ_w/(f·ṁ) and h = h_out + (Q̇ + ṁ_w·h_w)/(f·ṁ): 295.89533 K at 0.2; 0.0093257 kg/kg and 291.25516 K at 0.5.
+      - **Measured.** 295.89539 K; 0.00932599 and 291.25629 K.
+    - **Evidence.**
+      - `labs.wasm.test.ts` runs the three new labs through the compiled engine. Each passes its grades, and each gives the same rows and events in 2 ms frames and after a reset.
+      - `lessons.test.ts` checks their static changes: T_ss rises, u_0 rises, w_ss falls.
+      - `plots/data.test.ts` +1: paths parsed, bound and drawn on both diagrams.
+      - check-examples 826/826; the Book takes 60 gallery examples with every CHECK.
+    - **In the browser.**
+      - On `lab-refrigeration` the run played at 200 s/s, and both grades passed. The P-h chart drew the four paths: state 1 down the saturated-vapour line, state 2 along the condensing pressure, state 4 down the throttling line.
+      - On `lab-air-mixing` all three grades passed, and the chart drew the room and mixed-air paths.
+      - Found there: repeated `x =` keys in a PLOT replace each other, so only comma lists pair up.
+    - **Ceiling.**
+      - A path shows the table's rows: all of a batch run's, and a live run's as published at each pause.
+      - The playback cursor does not move along a path.
   2. **Shared experiments.** A shared experiment carries its settings and a finite input timeline. Embed mode may autorun an approved lesson.
   3. **Loss and power block view** (if F agreed a loss convention): blocks filled by Q̇ loss, shaft power, Ṡ_gen or T₀·Ṡ_gen, plus an energy and exergy Sankey.
   4. **Operating-point cards.** Pump, fan, compressor and valve curves with a live point, rebuilt only when their parameters change.
