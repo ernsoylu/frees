@@ -1001,6 +1001,24 @@ entry here is checked off with evidence when it closes.
       - A path shows the table's rows: all of a batch run's, and a live run's as published at each pause.
       - The playback cursor does not move along a path.
   2. **Shared experiments.** A shared experiment carries its settings and a finite input timeline. Embed mode may autorun an approved lesson.
+  - **M2 done 2026-11-12 (`m2-shared-experiments`).**
+    - **The link** (`share.ts`). A share link made after a live run carries the run's input log as a timeline, version 2 with an optional `timeline`. Changes at one time share an entry, as literal assignments in SI (`q_load = 4000`). The link also carries the sliders the run opened with (`liveOpenSlidersRef`), not where they ended. Reading keeps at most 64 entries: literal assignments only, at finite times ≥ 0, sorted. A reader without M2 drops the timeline and opens the rest.
+    - **Opening.** The lesson and sliders come back as in I6. The notice counts the experiment's changes. Nothing solves until the visitor does. After that, any live run of the document applies the timeline, as a lab's does (M1). An edit to the text drops it.
+    - **Embed autorun** (`?autorun`). An embed of a gallery lab plays its live run once the visitor presses Solve. Any other document ignores the flag, and the bar is not mounted.
+    - **Reduced motion.** An autorun, whether a lab's or an embed's, opens paused at its start, and stepping replaces play. The setting is read when the run opens, since a media hook reports its first value only after mount.
+    - **Found and fixed.** An embed offered to restore the visitor's IndexedDB autosave mirror, contrary to I4. The mirror check now skips embeds.
+    - **Evidence.**
+      - `share.test.ts` +2: the log becomes a timeline, the link round-trips it, and malformed, negative, non-finite, non-literal and multi-line entries are dropped.
+      - `embed.test.ts`: `autorun` is parsed and dropped from the full-app URL.
+      - `LiveBar.test.tsx` +1: under reduced motion an autorun opens paused and steps.
+      - `e2e/labs.spec.ts` (4, Chromium) covers the M acceptance:
+        - a lab run from the keyboard grades ✓, plays at its speed, and its timeline reaches the bar and the slider;
+        - under reduced motion a lab opens paused, steps, and is graded;
+        - a shared experiment opens unsolved, at the sliders its run started from, and a plain live run replays `q_load = 4000 from t = 100`;
+        - an embed autoruns only after Solve, shows no restore offer, and leaves the visitor's workspace byte for byte.
+    - **Ceiling.**
+      - An experiment's lines are in SI, so a slider follows them only when its unit is SI.
+      - The live speed is not shared.
   3. **Loss and power block view** (if F agreed a loss convention): blocks filled by Q̇ loss, shaft power, Ṡ_gen or T₀·Ṡ_gen, plus an energy and exergy Sankey.
   4. **Operating-point cards.** Pump, fan, compressor and valve curves with a live point, rebuilt only when their parameters change.
   - **Acceptance.**
