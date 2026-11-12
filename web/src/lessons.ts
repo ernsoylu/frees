@@ -322,6 +322,7 @@ export const LESSONS: readonly Lesson[] = [
         { label: 'Period in the 4 K band', measure: { kind: 'interval', event: 'off', after: 3600 }, expected: 538.99650, tolerance: 0.2, unit: 's' },
       ],
       reference: 'The analytic period t_heat + t_cool of each band, from the two exponentials between switchings. The first cycle after the change is partial, so the second band is timed from 3600 s.',
+      speed: 100,
     },
   },
   {

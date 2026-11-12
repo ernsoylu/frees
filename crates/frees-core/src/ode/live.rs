@@ -1038,13 +1038,17 @@ pub struct LiveSession {
     held: Vec<TableEventHit>,
     /// Phase M1: input changes the run applies itself, in time order
     /// ([`Self::schedule`]), and how many of them it has applied.
-    timeline: Vec<(f64, Vec<(String, f64)>)>,
+    timeline: Timeline,
     due: usize,
 }
 
 fn pins_names(pins: &[(String, f64)]) -> Vec<String> {
     pins.iter().map(|(n, _)| n.clone()).collect()
 }
+
+/// Phase M1: an input timeline, `(time, [(name, SI value)…])` per entry
+/// ([`LiveSession::schedule`]).
+pub type Timeline = Vec<(f64, Vec<(String, f64)>)>;
 
 /// One applied live input change (Phase L1): the run's time it took effect
 /// at, after the row or step there, and the new value.
@@ -1200,7 +1204,7 @@ impl LiveSession {
     /// as [`Self::set_inputs`] at the first row at or after its time. A chunk
     /// never runs past a change still to apply, so the run is the same at any
     /// frame budget, and a reset replays the timeline from the start.
-    pub fn schedule(&mut self, mut timeline: Vec<(f64, Vec<(String, f64)>)>) {
+    pub fn schedule(&mut self, mut timeline: Timeline) {
         timeline.sort_by(|a, b| a.0.total_cmp(&b.0));
         self.timeline = timeline;
         self.due = 0;

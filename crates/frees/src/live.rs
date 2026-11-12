@@ -228,7 +228,7 @@ fn changes_of(lines: &[String]) -> Option<Vec<(String, f64)>> {
 }
 
 /// M1: `[{at, set: [assignment…]}]`; `None` when an entry is malformed.
-fn timeline_of(value: &Value) -> Option<Vec<(f64, Vec<(String, f64)>)>> {
+fn timeline_of(value: &Value) -> Option<frees_core::ode::live::Timeline> {
     value
         .as_array()?
         .iter()

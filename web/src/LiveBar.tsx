@@ -37,7 +37,7 @@ interface Props {
   /** L3b: the open run's rows and header (`null` once closed), for the canvas mini-scopes. */
   onRows?: (rows: { store: LiveStore; header: LiveTable } | null) => void
   /** M1: a lab's input timeline, which the engine applies itself, and its pause conditions; sent with every open. */
-  lab?: { timeline: LabTimelineEntry[]; watches?: string[] } | null
+  lab?: { timeline: LabTimelineEntry[]; watches?: string[]; speed?: number } | null
   /** M1: the timeline lines the run applied, as the lab writes them, so the sliders can follow. */
   onTimelineApplied?: (lines: string[]) => void
   /** M1: each new value opens the block afresh and runs it (a lab's Run, an approved autorun). */
@@ -427,6 +427,7 @@ export default function LiveBar({ blocks, tracker, buildOpen, driver: given, onT
 
   const runAfresh = async () => {
     await null
+    if (lab?.speed) setExponent(Math.min(3, Math.max(-2, Math.log10(lab.speed))))
     go('closed')
     clear()
     if (await open()) go('running')

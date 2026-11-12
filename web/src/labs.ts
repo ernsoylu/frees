@@ -42,6 +42,8 @@ export interface LiveLab {
   grades: LabGrade[]
   /** Where the reference values come from. */
   reference: string
+  /** Sim seconds per wall second the Live bar plays it at (default 1). */
+  speed?: number
 }
 
 /** A finished lab run: the block's columns, its rows, its events. */

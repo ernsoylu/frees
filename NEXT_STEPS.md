@@ -936,6 +936,39 @@ entry here is checked off with evidence when it closes.
      - an accumulator pressure response;
      - quarter-car resonance on an X-Y plot;
      - outdoor-air mixing on the psychrometric chart.
+  - **M1a done 2026-11-12 (`m1a-live-labs`): the lab framework and the three equation-only labs.**
+    - **Timeline in the engine** (`ode/live.rs`, `LiveSession::schedule`). A lab's inputs change at stated times: the open request's `liveTimeline: [{at, set: ["Q = 300 [W]"]}]`, as literal assignments parsed like the sliders' (`changes_of`). The session applies each change itself, as `set_inputs`, at the first grid row at or after its time. A chunk never runs past a change still to apply, so the run is the same at any frame budget, and a reset replays the timeline from the start. On IDA the change lands on the row; on an explicit method it lands at the step that reached the row, as L1's changes do (the quarter car's 12 s change applies at 12.0136 s on ode45). Each chunk reports the changes applied at its end (`inputs`), which reach the input log, the recorder and the sliders. A malformed entry refuses the open, and a refused change ends the chunk with the error.
+    - **Labs** (`web/src/labs.ts`, `Lesson.lab`). A lab is a lesson with a live section: a brief, the timeline, optional pause conditions, the speed the bar plays it at, and grades. Each grade measures, in SI:
+      - a column's value at a row;
+      - its largest or smallest row over a window;
+      - the time of the first crossing of an event or watch after a time;
+      - the interval between the next two crossings.
+      Each grade states its expected value, tolerance and unit, and the lab names where its reference comes from.
+    - **In the app.** The lesson panel's "Run the lab live" opens the Live bar on the lab's timeline and runs it (`autorun`). The sliders follow the applied lines whose units match. A headless run of the same timeline, on its own worker (`runLab`), grades it. The panel lists each grade as measured against reference ± tolerance, ✓ or ✗.
+    - **Thermostat.**
+      - **Model.** A relay with hysteresis, as the documented stand-in for the deferred hysteresis contract: a heater state `u` that two EVENTs set where T crosses T_set ± band/2.
+      - **Run.** The band widens from 2 K to 4 K at 3000 s.
+      - **Reference.** The analytic periods τ·ln((T_on − T_lo)/(T_on − T_hi)) + τ·ln((T_hi − T_a)/(T_lo − T_a)): 267.362 s and 538.997 s.
+      - **Measured.** 267.341 s and 539.000 s, so the live change moves the event thresholds.
+    - **Accumulator.**
+      - **Model.** Isothermal gas charging through a laminar line.
+      - **Run.** The supply steps from 100 to 150 bar at 20 s, with watches at 95 and 142.5 bar.
+      - **Reference.** The closed-form charging time (R/p_s²)·((u₁ − u₂) + a·ln(u₁/u₂)): 9.72952 s, and 23.00306 s from the analytic 99.909 bar at 20 s.
+      - **Measured.** 9.72951 s and 23.00311 s.
+    - **Quarter car.**
+      - **Model.** A two-mass quarter car whose road phase is a state, so a live frequency change keeps the road continuous.
+      - **Run.** 0.5 Hz, then 1.2 Hz from 12 s.
+      - **Reference.** A_road·|H(jω)| from the transfer function: 0.0239665 m and 0.0522409 m.
+      - **Measured.** 0.0239572 m and 0.0522405 m, the largest row over a steady window; rows every 20 ms read a peak low by at most 0.1 %. The X-Y plot draws the body against the road.
+    - **Evidence.**
+      - `tests/live_session.rs` +1 (now 26): a heater's two-step timeline applies at its rows on IDA, ode45 and rk4. It follows the piecewise analytic solution within 2e-4, and a reset run in 0.13 s frames with two-row chunks matches the whole run bit for bit.
+      - `crates/frees/tests/live.rs` +1: `liveTimeline` through the boundary, with the chunk's `inputs`, and three malformed timelines refused.
+      - `labs.wasm.test.ts` (8): each lab passes its grades through the compiled engine. Run in 2 ms frames and again after a reset, it gives the same rows and events. One more test covers the four measures.
+      - `LessonPanel.test.tsx` (2) and `LiveBar.test.tsx` +1: the lab section, its grades and errors; the open request carries the timeline and watches, a new `autorun` value opens afresh, and applied lines reach `onTimelineApplied`.
+      - The labs are lessons, so `lessons.test.ts` checks their manifests and static change. The Book takes every lab (`build-book.mjs`).
+    - **In the browser.** On `lab-thermostat`, after Solve, "Run the lab live" played the room at the lab's 100 s/s. The bar showed "dt_band = 4 from t = 3000", the dT_band slider moved to 4 K, and both grades passed: 267.34 s against 267.36 ± 0.1 s, and 539 s against 539 ± 0.2 s.
+    - **Ceiling.** A slider follows a timeline line only when the line's unit matches the slider's. The labs write their lines in the sliders' units.
+    - **Next (M1b).** The property-backed labs: refrigeration start-up on P-h, the battery load step with PID anti-windup, and outdoor-air mixing on the psychrometric chart.
   2. **Shared experiments.** A shared experiment carries its settings and a finite input timeline. Embed mode may autorun an approved lesson.
   3. **Loss and power block view** (if F agreed a loss convention): blocks filled by Q̇ loss, shaft power, Ṡ_gen or T₀·Ṡ_gen, plus an energy and exergy Sankey.
   4. **Operating-point cards.** Pump, fan, compressor and valve curves with a live point, rebuilt only when their parameters change.
