@@ -2836,6 +2836,57 @@ q_B_equal_f = q_total / (1 + sqrt(149.8 / 80))
 { CHECK q_B_equal_f 0.000532767919714017 1e-09 }`,
   },
   {
+    id: 'pump-valve-operating-point',
+    title: 'Pump, pipe and throttling valve: the operating point',
+    description: 'Solve, then open the Schematic and click P1 or V1: each card draws its curve and the point it runs at.',
+    category: 'Fluids',
+    text: `// frees-language: 2
+{ A centrifugal pump lifts water from one open tank to another at the same
+  level through 120 m of 80 mm steel pipe and a control valve. The pump runs
+  where its head curve meets the system: the pipe's friction and the valve's
+  drop, both growing with the flow. Closing the valve steepens the system
+  curve and moves the point up the pump curve, to less flow at more head.
+
+  The head curve is the manufacturer's table; the valve passes
+  m_dot*|m_dot| = (u*Cv)^2*rho*dP at opening u.
+
+  On the Schematic, click P1 for the pump curve with the operating point on
+  it, or V1 for the valve's drop at the present opening. Pin u_v as a slider
+  and move it: the valve's curve and both points follow.
+
+  Source: Y. A. Cengel and J. M. Cimbala, Fluid Mechanics, 4th ed.,
+  McGraw-Hill, 2018, Sec. 14-2 (matching a pump to a piping system). }
+
+TABLE pump_head(Q [m^3/s]) [m]
+  0       32
+  0.005   31
+  0.010   28
+  0.015   23
+  0.020   16
+  0.025   7
+END
+
+rho = 998 [kg/m^3]
+u_v = 0.6 [-] { valve opening }
+
+PumpMap P1(a, b, rho=rho, map$=pump_head)
+Duct    L1(b, c, rho=rho, mu=1.0e-3 [Pa-s], L=120 [m], D=0.08 [m], rough=4.5e-5 [m])
+Valve   V1(c, d, Cv=0.0015 [m^2], rho=rho, u=u_v, model$=linear)
+Sink    TANK(d) { the upper tank }
+
+a.P = 101325 [Pa] { both tanks open to the atmosphere }
+d.P = 101325 [Pa]
+c.h = 100000 [J/kg] { water near 24 C; nothing here changes it }
+
+Q_op = P1.q    { operating flow, m^3/s }
+H_op = P1.head { operating head, m }
+dP_valve = c.P - d.P
+
+{ CHECK Q_op 0.0119058453909063 1e-9 }
+{ CHECK H_op 26.0941546090937 1e-7 }
+{ CHECK dP_valve 174648.958226199 1e-3 }`,
+  },
+  {
     id: 'pipeline-pump-head',
     title: 'Pump head for a long cooling-water line',
     description: 'Solve. Pump into a smooth Pipe against a 160 ft lift; NCEES HVAC&R Problem 515.',

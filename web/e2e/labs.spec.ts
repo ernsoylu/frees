@@ -4,6 +4,7 @@
 // run started from and replays its experiment; an embed autoruns an approved
 // lab only after the visitor solves, and never touches their workspace. M3:
 // blocks fill by the net power at their ports, and the Sankey balances them.
+// M4: a pump and a valve draw their curve with the operating point on it.
 //
 // Run:  npm run build && npx playwright test e2e/labs.spec.ts --project=chromium
 import { expect, test, type Page } from '@playwright/test'
@@ -136,4 +137,22 @@ test('M3: blocks fill by net port power, and the power flow balances suppliers a
   await page.getByTestId('power-legend').getByRole('button', { name: 'Power flow' }).click()
   const flow = page.getByRole('dialog', { name: 'Power flow' })
   await expect(flow.locator('.node-label')).toHaveText(['pump', 'turb', 'cond', 'boiler'], { timeout: 30_000 })
+})
+
+test('M4: a pump and a valve each draw their curve with the operating point on it', async ({ page }) => {
+  await page.goto('/?example=pump-valve-operating-point')
+  const ask = page.getByRole('dialog', { name: 'Unsaved Changes' })
+  await ask.waitFor({ timeout: 5000 }).then(() => ask.getByRole('button', { name: "Don't Save" }).click(), () => {})
+  await page.keyboard.press('F2')
+  await expect(page.getByText('Solved', { exact: true })).toBeVisible({ timeout: 120_000 })
+  await page.getByRole('button', { name: /^Schematic/ }).first().click()
+  const card = page.getByTestId('operating-point')
+  // The pump's map table is evaluated through the engine; the point is the solve's.
+  await page.locator('[data-node="p1"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(card.getByRole('img')).toHaveAttribute('aria-label', 'Pump curve: Q = 0.011906 m^3/s, head = 26.094 m')
+  await expect(card.locator('[data-curve]')).toHaveAttribute('data-curve', '41', { timeout: 30_000 })
+  await page.locator('[data-node="v1"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(card.getByRole('img')).toHaveAttribute('aria-label', 'Valve at u = 0.6: ṁ = 11.882 kg/s, ΔP = 174650 Pa')
 })

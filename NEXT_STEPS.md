@@ -1035,10 +1035,25 @@ entry here is checked off with evidence when it closes.
       - A dynamic block that gains mass (a vessel filling) has a net that depends on the enthalpy reference.
       - The proportional sharing is a balance, not a path: it does not say which supplier fed which block.
   4. **Operating-point cards.** Pump, fan, compressor and valve curves with a live point, rebuilt only when their parameters change.
+  - **M4 done 2026-11-12 (`m4-operating-points`).**
+    - **Curves** (`schematic/operatingPoint.ts`, `OperatingPointChart.tsx`). The block card draws the curve and its operating point.
+      - `Fan` and `FanCurve`: ΔP = ΔP₀(1 − Q|Q|/Q₀²), drawn to Q₀.
+      - `FanMap`, `PumpMap` and `LiquidPumpMap`: the `map$` table, evaluated through the REPL on worker 0 against the last solve, at 41 flows up to twice the operating flow, rounded up to a 1-2-5 step.
+      - `Valve` (fixed, linear, equal-percentage): ΔP = ṁ|ṁ|/(Cv_eff²·ρ) at the present opening.
+    - **Rebuilt only when parameters change.** A parameter reads the live or solved value of the variable it is bound to, so a slider or live input on `u` redraws the valve. The curve is memoised on its parameter key and extent; the point reads `q`/`dp`/`head`, or a valve's port streams, at the values shown (solve, playback sample, or live run).
+    - **Gallery.** `pump-valve-operating-point` (Fluids): a map pump against 120 m of 80 mm pipe and a linear valve at u = 0.6. The source is Çengel & Cimbala, *Fluid Mechanics*, §14-2. CHECKs: Q = 0.0119058 m³/s, H = 26.0942 m, ΔP_valve = 174,649 Pa, matching the CLI.
+    - **Evidence.**
+      - `operatingPoint.test.tsx` (4): the fan curve and its point; the valve at a solved and at a live opening, and equal-percentage; a map pump's table and 1-2-5 extent; a name that is not an identifier builds no call; the table is evaluated 41 times once, and a moving point does not re-evaluate it.
+      - `e2e/labs.spec.ts` +1: on the gallery example the pump card reads Q = 0.011906 m³/s, head = 26.094 m with 41 curve points, and the valve card ṁ = 11.882 kg/s, ΔP = 174,650 Pa.
+    - **Ceiling.**
+      - No compressor curve: `Compressor` and `TwoPhaseCompressor` take efficiency maps, not a flow–pressure characteristic.
+      - A port on a one-ended stream (a boundary the document pins by name) has no edge, so a valve on one has no point. The gallery example ends its line at a `Sink`.
+      - The REPL's `ans` is overwritten by the table evaluation.
   - **Acceptance.**
     - Each lab has graded reference outputs and a reproducible reset and input timeline.
     - Keyboard and reduced-motion journeys pass.
     - Opening a shared lesson gives the same safe initial state.
+  - **Acceptance met 2026-11-12.** `labs.wasm.test.ts` covers the labs' grades, resets and frame-cut runs. `e2e/labs.spec.ts` (6, Chromium) covers the keyboard and reduced-motion journeys and the shared lesson's safe initial state, plus the M3 power view and the M4 cards.
 - **Deferred beyond M** (each needs its own semantics and numerical validation):
   - scheduling several DYNAMIC blocks;
   - structural state migration;

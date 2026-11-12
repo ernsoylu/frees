@@ -172,6 +172,7 @@ After a solve, each block prints its most telling result — a heat exchanger's 
 - **Ports** — the state at each wired port (`P`, `T`, `ṁ`, `h`, and the domain's own members: `Q̇` for heat, `V`/`I` for electrical, and so on), in SI with units.
 - **Results** — the block's named outputs, the same `CHLR.Q` / `CMP.W` you can reference in equations.
 - **Parameters** — what the block was built with, **and where the value came from**. A document that sizes a heat exchanger from correlations and geometry injects the answer as a parameter, so the card shows `ua  576.79 W/K  (UA_chl_r)` — the number *and* the variable, so you can trace it back to the correlation that produced it.
+- **Operating point** — a fan (`Fan`, `FanCurve`, `FanMap`), a map pump (`PumpMap`, `LiquidPumpMap`) or a `Valve` draws its own curve with the point it runs at: pressure rise or head against volume flow, or a valve's drop against mass flow at its present opening. A `map$` table is evaluated by the engine against the last solve, over twice the operating flow. The curve is redrawn only when a parameter changes, including a slider or live input bound to it, such as a valve's `u`; the point follows the playback sample and the live run. A valve's point reads its two port pressures, so both ports must be wired to something. The gallery's *Pump, pipe and throttling valve* shows both.
 
 Click a block to pin the card and jump to the line that declares it in the editor.
 

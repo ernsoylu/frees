@@ -45,7 +45,7 @@ import {
   IconZoomIn,
   IconZoomOut,
 } from '@tabler/icons-react'
-import { check as checkText, type BlockResult, type CheckResponse, type ComponentResult, type ConnectionDto, type InstanceIdentityDto, type StreamPhase, type VariableResult } from '../api'
+import { check as checkText, replEvaluate, type BlockResult, type CheckResponse, type ComponentResult, type ConnectionDto, type InstanceIdentityDto, type StreamPhase, type VariableResult } from '../api'
 import {
   declarationLine,
   declarationLineFromCheck,
@@ -97,7 +97,9 @@ import {
 } from './sourceEdit'
 import { componentFile, editInterface, extractSubsystem, importComponents, movePresentation, type Extraction, type InterfaceChange } from './encapsulation'
 import { blockPowers, canDiverge, CARRIES, DIVERGING_STOPS, divergingColor, edgeReadings, flowAlong, overlayMetrics, PARTICLE_GAP, particlePeriods, PHASE_COLORS, PHASE_METRIC, phaseColor, phaseReadings, portPowers, powerSankey, rampColor, RAMP_STOPS, type ScaleSetting } from './overlay'
-import { badgeFor, formatCompact, formatReading, indexVariables, readoutFor, streamSummary, type NodeReadout, type Reading } from './readouts'
+import { badgeFor, formatCompact, formatReading, indexVariables, readoutFor, streamPrefixes, streamSummary, type NodeReadout, type Reading } from './readouts'
+import { curveSpec, type CurveSpec } from './operatingPoint'
+import OperatingPointChart from './OperatingPointChart'
 import { INSIGHTS, insightLines, insightsFor } from './insights'
 import { wasmUnitConversions } from '../wasm/engineClient'
 import { COMPONENT_CATALOG, type ComponentSpec } from '../componentCatalog'
@@ -2275,6 +2277,21 @@ export default function SchematicTab({
   const active = pinned ?? hovered
   const activeNode = active ? positioned.get(active) : undefined
   const activeReadout = active ? readouts.get(active) : undefined
+  // Phase M4: a fan, pump or valve's curve and where the values put it.
+  const operating = useMemo(() => {
+    if (!activeNode?.type) return undefined
+    const spec = curveSpec(activeNode.type, components?.find((c) => c.name.toLowerCase() === activeNode.id)?.params ?? [], values)
+    if (!spec) return undefined
+    const streams = streamPrefixes(activeNode, layout.edges)
+    // `q` is the block's own; `in.p` is read on the stream its port is wired to.
+    const value = (member: string) => {
+      const [port, m] = member.includes('.') ? member.split('.') : [null, member]
+      const name = port === null ? `${activeNode.id}.${m}` : streams.get(port) ? `${streams.get(port)!.stream}.${m}` : `${activeNode.id}.${member}`
+      const v = values.get(name.toLowerCase())?.value
+      return v !== undefined && Number.isFinite(v) ? v : undefined
+    }
+    return { spec, at: spec.point(value) }
+  }, [activeNode, components, values, layout.edges])
   /** The block a variable belongs to — the longest instance path it starts with — and the port after it. */
   const ownerOf = (name: string) => {
     let block = ''
@@ -4117,6 +4134,7 @@ export default function SchematicTab({
           }
           onFormat={pinned === activeNode.id ? setFormat : undefined}
           handoff={pinned === activeNode.id ? cardHandoff : undefined}
+          operating={operating}
         />
       )}
     </Stack>
@@ -4215,6 +4233,12 @@ interface BlockProps {
   scope?: { store: LiveStore; header: LiveTable; variable: string }
   /** Phase M3: the block's net power in, W, and its fill. */
   power?: { net: number; color: string }
+}
+
+/** M4: a map table at one flow, against the last solve's workspace (worker 0, where the solve ran). */
+const evaluateTable = async (table: string, x: number) => {
+  const r = await replEvaluate('', `${table}(${x})`)
+  return r.success ? r.value : null
 }
 
 /** M3: the power Sankey as a Plotly figure: suppliers blue, blocks taking power in red. */
@@ -5354,7 +5378,10 @@ function ReadoutCard({
   symbols,
   onImportSymbol,
   liveScope,
+  operating,
 }: Readonly<{
+  /** M4: the block's operating-point curve and the point the values put it at. */
+  operating?: { spec: CurveSpec; at: [number, number] | null }
   /** L3b: while a live run is open, the block's live columns and the one its mini-scope traces. */
   liveScope?: { options: string[]; value: string | null; onChange: (name: string | null) => void }
   /** COMP-08: the project's symbols, and importing one. */
@@ -5536,6 +5563,8 @@ function ReadoutCard({
           {SHAPE_LABELS[node.shape]} — no solved values yet. Press Solve.
         </Text>
       )}
+
+      {operating && <OperatingPointChart spec={operating.spec} at={operating.at} evaluate={evaluateTable} />}
 
       {readout.ports.map((p) => (
         <div key={p.port}>
