@@ -1,3 +1,4 @@
+import type { LiveLab } from './labs'
 import type { PinnedSlider } from './sliders'
 
 /**
@@ -35,6 +36,8 @@ export interface Lesson {
   /** The lesson in another domain governed by the same equation. */
   pair?: string
   sources: string[]
+  /** Phase M1: the lesson run live, with an input timeline and graded measures. */
+  lab?: LiveLab
 }
 
 export const PREDICTIONS = ['rises', 'falls', 'stays the same'] as const
@@ -288,6 +291,97 @@ export const LESSONS: readonly Lesson[] = [
     predict: 'If the speed sensor responds four times slower, the overshoot …',
     explain: 'The controller sees the speed 2 s late, so it keeps pushing after the car has passed 20 m/s: the overshoot rises from 2.6 % to 54 %. The plant and the gains did not change — only the information did.',
     sources: ['K. J. Åström, R. M. Murray, Feedback Systems, 2nd ed., Princeton University Press, 2021 (cruise control)'],
+  },
+  {
+    example: 'lab-thermostat',
+    title: 'A thermostat limit cycle',
+    domain: 'Control',
+    concepts: ['on-off control', 'hysteresis', 'limit cycle', 'time constant'],
+    objective: 'See that an on-off thermostat never settles: the room cycles between its two switching temperatures, and a wider band makes a slower, larger cycle.',
+    prerequisites: ['A lumped thermal mass, τ = C/UA', 'Switching a heater on and off'],
+    equation: 't_{heat} = \\tau \\ln\\frac{T_{on} - T_{lo}}{T_{on} - T_{hi}}, \\qquad t_{cool} = \\tau \\ln\\frac{T_{hi} - T_a}{T_{lo} - T_a}',
+    sliders: [
+      { name: 'dT_band', value: 2, units: 'K', min: 0.5, max: 6 },
+      { name: 'Q_h', value: 2000, units: 'W', min: 1000, max: 4000 },
+    ],
+    view: 'plots',
+    trend: 'The cycle period rises as the hysteresis band widens.',
+    change: { variable: 'dT_band', to: 4, label: 'Widen the band to 4 K' },
+    observe: { variable: 'P_cycle', label: 'cycle period', expect: 'rises' },
+    predict: 'If the thermostat’s band doubles from 2 K to 4 K, the cycle period …',
+    explain: 'The room must now heat and cool through 4 K instead of 2 K, along the same exponentials, so each half takes about twice as long: the period goes from 267.4 s to 539.0 s. The heater’s duty barely moves, because the average heat it must supply is the same.',
+    sources: [
+      'F. P. Incropera et al., Fundamentals of Heat and Mass Transfer, 7th ed., Wiley, 2011, §5.2',
+      'K. J. Åström, R. M. Murray, Feedback Systems, 2nd ed., Princeton University Press, 2021, ch. 1 (on-off control)',
+    ],
+    lab: {
+      brief: 'The room cycles in a 2 K band; at 3000 s the band widens to 4 K. The grades time the cycle before and after.',
+      timeline: [{ at: 3000, set: ['dT_band = 4 [K]'] }],
+      grades: [
+        { label: 'Period in the 2 K band', measure: { kind: 'interval', event: 'off', after: 1000 }, expected: 267.36207, tolerance: 0.1, unit: 's' },
+        { label: 'Period in the 4 K band', measure: { kind: 'interval', event: 'off', after: 3600 }, expected: 538.99650, tolerance: 0.2, unit: 's' },
+      ],
+      reference: 'The analytic period t_heat + t_cool of each band, from the two exponentials between switchings. The first cycle after the change is partial, so the second band is timed from 3600 s.',
+    },
+  },
+  {
+    example: 'lab-accumulator',
+    title: 'Charging a hydraulic accumulator',
+    domain: 'Fluid power',
+    concepts: ['accumulator', 'gas spring', 'nonlinear response'],
+    objective: 'See that an accumulator charges quickly at first and ever more slowly, because the gas stiffens as it is compressed, and that a higher supply pressure stores more oil.',
+    prerequisites: ['Boyle’s law, p·V = constant', 'Laminar flow through a restriction, q = Δp/R'],
+    equation: 't = \\frac{R}{p_s^2}\\left[(u_1 - u_2) + a \\ln\\frac{u_1}{u_2}\\right], \\qquad a = p_0 V_0, \\quad u = a\\left(\\frac{p_s}{p} - 1\\right)',
+    sliders: [
+      { name: 'p_s', value: 100, units: 'bar', min: 60, max: 200 },
+      { name: 'R_line', value: 5e9, units: 'Pa-s/m^3', min: 1e9, max: 2e10 },
+    ],
+    view: 'plots',
+    trend: 'The stored oil rises with the supply pressure.',
+    change: { variable: 'p_s', to: 150, label: 'Raise the supply to 150 bar' },
+    observe: { variable: 'V_oil', label: 'stored oil volume', expect: 'rises' },
+    predict: 'If the supply pressure rises from 100 to 150 bar, the oil the accumulator stores …',
+    explain: 'The gas is squeezed until it matches the supply: V_g = p₀V₀/p_s falls from 5 L to 3.33 L, so the stored oil rises from 5 L to 6.67 L. Each extra bar admits less oil than the last, because the gas is stiffer the more it is compressed.',
+    sources: ['J. Watton, Fundamentals of Fluid Power Control, Cambridge University Press, 2009 (accumulators)'],
+    lab: {
+      brief: 'The accumulator charges from its 50 bar precharge toward a 100 bar supply; at 20 s the supply steps to 150 bar. The run pauses where the pressure passes 95 bar and 142.5 bar.',
+      timeline: [{ at: 20, set: ['p_s = 150 [bar]'] }],
+      watches: ['p > 95 [bar]', 'p > 142.5 [bar]'],
+      grades: [
+        { label: 'Time to 95 bar', measure: { kind: 'event', event: 'p > 95 [bar]', after: 0 }, expected: 9.72952, tolerance: 0.01, unit: 's' },
+        { label: 'Time to 142.5 bar', measure: { kind: 'event', event: 'p > 142.5 [bar]', after: 20 }, expected: 23.00306, tolerance: 0.01, unit: 's' },
+      ],
+      reference: 'The closed-form isothermal charging time above, from 50 bar to 95 bar under 100 bar, and from the pressure at 20 s (99.909 bar, from the same formula) to 142.5 bar under 150 bar.',
+    },
+  },
+  {
+    example: 'lab-quarter-car',
+    title: 'Quarter-car resonance',
+    domain: 'Mechanical',
+    concepts: ['base excitation', 'resonance', 'transmissibility'],
+    objective: 'See that a car body barely follows a slow road wave, but moves more than twice the road amplitude when the wave meets the body resonance.',
+    prerequisites: ['A mass–spring–damper', 'Steady sinusoidal response'],
+    equation: 'H(j\\omega) = \\frac{k_t\\,(k_s + c_s s)}{(m_s s^2 + c_s s + k_s)(m_u s^2 + c_s s + k_s + k_t) - (c_s s + k_s)^2}\\Bigg|_{s = j\\omega}',
+    sliders: [
+      { name: 'f_road', value: 0.5, units: 'Hz', min: 0.2, max: 3 },
+      { name: 'c_s', value: 1000, units: 'N-s/m', min: 300, max: 3000 },
+    ],
+    view: 'plots',
+    trend: 'The body amplitude rises as the road frequency nears the body resonance.',
+    change: { variable: 'f_road', to: 1.2, label: 'Drive the road at 1.2 Hz' },
+    observe: { variable: 'X_body', label: 'steady body amplitude', expect: 'rises' },
+    predict: 'If the road wave arrives at 1.2 Hz instead of 0.5 Hz, the body amplitude …',
+    explain: 'The body on its suspension and tyre resonates near 1.18 Hz. At 0.5 Hz it follows the road with H = 1.20; at 1.2 Hz H = 2.61, so a 20 mm road wave moves the body 52 mm. The damper limits the peak: more c_s lowers it and spreads it.',
+    sources: ['T. D. Gillespie, Fundamentals of Vehicle Dynamics, SAE, 1992, ch. 5 (ride)'],
+    lab: {
+      brief: 'The road runs at 0.5 Hz; at 12 s it moves to 1.2 Hz, onto the body resonance. The grades read the steady body amplitude before and after.',
+      timeline: [{ at: 12, set: ['f_road = 1.2 [Hz]'] }],
+      grades: [
+        { label: 'Body amplitude at 0.5 Hz', measure: { kind: 'max', column: 'z_s', from: 8, to: 12 }, expected: 0.0239665, tolerance: 2.5e-4, unit: 'm' },
+        { label: 'Body amplitude at 1.2 Hz', measure: { kind: 'max', column: 'z_s', from: 20, to: 24 }, expected: 0.0522409, tolerance: 5e-4, unit: 'm' },
+      ],
+      reference: 'A_road·|H(jω)| at each frequency, from the transfer function above; the transients have decayed (ζ ≈ 0.25 on the body mode) by each window.',
+    },
   },
 ]
 

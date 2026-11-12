@@ -179,6 +179,7 @@ const GettingStartedModal = lazy(() => import('./GettingStartedModal'))
 import { DEFAULT_EXAMPLE_TEXT } from './defaultExample'
 import type { Example } from './examples'
 import { lessonFor, LESSONS, type Lesson } from './lessons'
+import type { LabResult } from './labs'
 import { clearExampleParam, EMBED, fullAppUrl } from './embed'
 import type { EquationEditorHandle } from './EquationEditor'
 const EquationEditor = lazy(() => import('./EquationEditor'))
@@ -660,6 +661,15 @@ export default function App() {
   // Phase I2: the lesson beside the open gallery example, if it has one.
   const [lesson, setLesson] = useState<Lesson | null>(null)
   useEffect(() => { shareLessonRef.current = lesson?.example }, [lesson])
+  // Phase M1: a lesson's live lab. The token opens the Live bar on the lab's
+  // timeline and runs it; the grades come from a headless run of the same
+  // timeline, which the engine applies at the same rows.
+  // Both are kept for the lesson they ran for, so opening another lesson drops them.
+  const [labState, setLabState] = useState<{ for: string; token: number; grades: LabResult[] | { error: string } | 'running' | null } | null>(null)
+  const labRunRef = useRef(0)
+  const labOfLesson = labState && lesson && labState.for === lesson.example ? labState : null
+  const labToken = labOfLesson?.token ?? 0
+  const labGrades = labOfLesson?.grades ?? null
   // The engine's overall completion while a solve runs, 0…1, or null when
   // nothing is running. The Solve button paints it as its own background —
   // this is the answer to the Phase 7–8 "spinning worker with no cancel"
@@ -1760,6 +1770,56 @@ export default function App() {
       dockRef.current?.reset()
       if (nextLesson?.view === 'schematic') dockRef.current?.open('schematic')
     })
+  }
+
+  /** The source and solve request a live run opens with (the Live bar's and a lab's). */
+  function buildLiveOpen() {
+    flushTableEdits()
+    liveOpenSlidersRef.current = pinnedSliders
+    // L2: a valid check's instances locate the canvas inputs in this text.
+    const lifted = modelRevisionRef.current.isCheckValidAndSolvable()
+      ? liftCanvasInputs(effectiveText(), checkResult?.instances ?? [])
+      : { source: effectiveText(), inputs: [] }
+    const opening = Object.fromEntries(lifted.inputs.map((i) => [i.variable.toLowerCase(), i.value]))
+    setLiveCanvas({ inputs: lifted.inputs, values: opening })
+    liveAppliedRef.current = new Map([...pinnedSliders.map((p) => [p.name.toLowerCase(), p.value] as const), ...Object.entries(opening)])
+    return {
+      source: lifted.source,
+      request: solveRequest({ ...stopCriteria, complexMode }, buildVariableInfo(), false, unitSystem, false, functionTableDtos(), solveOverrides()),
+    }
+  }
+
+  /** M1: run the lesson's lab live, and grade a headless run of the same timeline. */
+  async function runLessonLab(l: Lesson) {
+    if (!l.lab) return
+    const run = ++labRunRef.current
+    setLabState((s) => ({ for: l.example, token: (s?.token ?? 0) + 1, grades: 'running' }))
+    const settle = (grades: LabResult[] | { error: string }) => {
+      if (run === labRunRef.current) setLabState((s) => (s && s.for === l.example ? { ...s, grades } : s))
+    }
+    const [{ LiveClient }, { gradeLab, runLab }] = await Promise.all([import('./wasm/liveClient'), import('./labs')])
+    const client = new LiveClient()
+    try {
+      const { source, request } = buildLiveOpen()
+      settle(gradeLab(l.lab, await runLab(client, source, request, l.lab)))
+    } catch (error) {
+      settle({ error: error instanceof Error ? error.message : String(error) })
+    } finally {
+      client.terminate()
+    }
+  }
+
+  /** M1: the sliders follow the lines a lab's timeline applied, where their units match. */
+  function followTimeline(lines: string[]) {
+    const parsed = lines.flatMap((line) => {
+      const m = /^\s*([A-Za-z_][\w.]*)\s*=\s*([-+0-9.eE]+)\s*(?:\[([^\]]*)\])?\s*$/.exec(line)
+      return m ? [{ name: m[1].toLowerCase(), value: Number(m[2]), units: (m[3] ?? '').trim() }] : []
+    })
+    for (const p of parsed) liveAppliedRef.current.set(p.name, p.value)
+    setPinnedSliders((prev) => prev.map((s) => {
+      const hit = parsed.find((p) => p.name === s.name.toLowerCase() && p.units === s.units)
+      return hit ? { ...s, value: hit.value } : s
+    }))
   }
 
   /** I2: the lesson's Reset — its baseline sliders, solved again. */
@@ -3380,21 +3440,10 @@ export default function App() {
                     <LiveBar
                       blocks={liveBlocks}
                       tracker={modelRevisionRef.current}
-                      buildOpen={() => {
-                        flushTableEdits()
-                        liveOpenSlidersRef.current = pinnedSliders
-                        // L2: a valid check's instances locate the canvas inputs in this text.
-                        const lifted = modelRevisionRef.current.isCheckValidAndSolvable()
-                          ? liftCanvasInputs(effectiveText(), checkResult?.instances ?? [])
-                          : { source: effectiveText(), inputs: [] }
-                        const opening = Object.fromEntries(lifted.inputs.map((i) => [i.variable.toLowerCase(), i.value]))
-                        setLiveCanvas({ inputs: lifted.inputs, values: opening })
-                        liveAppliedRef.current = new Map([...pinnedSliders.map((p) => [p.name.toLowerCase(), p.value] as const), ...Object.entries(opening)])
-                        return {
-                          source: lifted.source,
-                          request: solveRequest({ ...stopCriteria, complexMode }, buildVariableInfo(), false, unitSystem, false, functionTableDtos(), solveOverrides()),
-                        }
-                      }}
+                      buildOpen={buildLiveOpen}
+                      lab={labToken && lesson?.lab ? lesson.lab : null}
+                      autorun={labToken}
+                      onTimelineApplied={followTimeline}
                       onTable={publishLiveTable}
                       inputRef={liveInputRef}
                       onInputsReset={() => {
@@ -3991,7 +4040,14 @@ export default function App() {
             value={(name) => result?.variables.find((v) => v.name.toLowerCase() === name.toLowerCase())?.value}
             solving={solving}
             onSet={(name, value) => setSliderValue(name, value, true)}
-            onReset={() => resetLesson(lesson)}
+            onReset={() => {
+              labRunRef.current += 1
+              setLabState(null)
+              resetLesson(lesson)
+            }}
+            canRunLab={liveBlocks.length > 0 && !solving}
+            onRunLab={() => void runLessonLab(lesson)}
+            labGrades={labGrades}
             pairTitle={LESSONS.find((l) => l.example === lesson.pair)?.title}
             onOpenPair={lesson.pair ? () => void import('./examples').then((m) => {
               const pair = m.EXAMPLES.find((e) => e.id === lesson.pair)

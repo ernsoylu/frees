@@ -4224,6 +4224,168 @@ PLOT 'Speed and measured speed'
   y = v
   y = v_m
 END`,
+  },
+  {
+    id: 'lab-thermostat',
+    title: 'Lab — a thermostat limit cycle',
+    description: 'A graded live lab: an on-off heater holds a room inside a band; widen the band live and the cycle slows. Run it live from the lesson panel. Solve (F2).',
+    category: 'Labs',
+    text: `// frees-language: 2
+{ Lab — a thermostat limit cycle.
+
+  An on-off heater Q_h warms a room of heat capacity C_th that loses heat
+  through UA to the outdoors at T_a. The thermostat switches the heater off
+  when the room reaches T_set + dT_band/2 and on again when it falls to
+  T_set - dT_band/2. The room never settles: it cycles between the two
+  switching temperatures, a limit cycle.
+
+  Hysteresis stand-in: the relay is a heater state u (0 or 1) that two
+  EVENTs set where T crosses each switching temperature. That is exact for
+  a relay with hysteresis; frees has no general hysteresis or state-machine
+  contract yet.
+
+  Between switchings the room is a first-order lag with tau = C_th/UA,
+  heating toward T_on = T_a + Q_h/UA and cooling toward T_a, so each half
+  of the cycle is a logarithm:
+    t_heat = tau*ln((T_on - T_lo)/(T_on - T_hi))
+    t_cool = tau*ln((T_hi - T_a)/(T_lo - T_a))
+
+  Sources: F. P. Incropera et al., Fundamentals of Heat and Mass Transfer,
+  7th ed., Wiley, 2011, §5.2 (lumped capacitance); K. J. Åström and
+  R. M. Murray, Feedback Systems, 2nd ed., Princeton University Press, 2021,
+  ch. 1 (on-off control). }
+
+Q_h     = 2000 [W]      { heater power }
+UA      = 50 [W/K]      { room loss conductance }
+C_th    = 50000 [J/K]   { room heat capacity }
+T_a     = 10 [C]        { outdoor temperature }
+T_set   = 20 [C]        { set point }
+dT_band = 2 [K]         { hysteresis width: the lab's slider }
+
+DYNAMIC room (method = ida, time = 0 .. 6000, points = 2001)
+  der(T) = (u*Q_h - UA*(T - T_a))/C_th
+  der(u) = 0
+  T(0) = 15 [C]
+  u(0) = 1
+  EVENT off: T = T_set + dT_band/2 | rising -> set u = 0
+  EVENT on: T = T_set - dT_band/2 | falling -> set u = 1
+END
+
+tau     = C_th/UA                                                         { time constant }
+T_on    = T_a + Q_h/UA                                                    { where the heater alone would hold the room }
+t_heat  = tau*ln((T_on - (T_set - dT_band/2))/(T_on - (T_set + dT_band/2)))
+t_cool  = tau*ln((T_set + dT_band/2 - T_a)/(T_set - dT_band/2 - T_a))
+P_cycle = t_heat + t_cool                                                 { the limit cycle's period }
+duty    = t_heat/P_cycle                                                  { the heater's on fraction }
+
+{ CHECK P_cycle 267.362069960823 1e-6 }
+{ CHECK duty 0.249442168473802 1e-9 }
+PLOT 'Room temperature and heater state'
+  kind = xy
+  x = time
+  y = T
+END`,
+  },
+  {
+    id: 'lab-accumulator',
+    title: 'Lab — charging a hydraulic accumulator',
+    description: 'A graded live lab: a gas-charged accumulator fills through a line restriction; step the supply pressure live and time the response. Run it live from the lesson panel. Solve (F2).',
+    category: 'Labs',
+    text: `// frees-language: 2
+{ Lab — charging a hydraulic accumulator.
+
+  A bladder accumulator, precharged with gas to p_0 in a volume V_0, is
+  filled with oil from a supply at p_s through a line with a laminar
+  resistance R_line, so the oil flow is (p_s - p)/R_line. The gas is
+  compressed isothermally, p*V_g = p_0*V_0: the stiffer the gas becomes as
+  it is squeezed, the less oil each bar of pressure admits, so the
+  response is not a plain exponential.
+
+  With a = p_0*V_0 and u = a*(p_s/p - 1), the time to go from p_1 to p_2 is
+    t = (R_line/p_s^2)*((u_1 - u_2) + a*ln(u_1/u_2))
+  which the lab's grades use as their reference.
+
+  Source: J. Watton, Fundamentals of Fluid Power Control, Cambridge
+  University Press, 2009 (accumulators). }
+
+p_s    = 100 [bar]        { supply pressure: the lab's slider }
+p_0    = 50 [bar]         { gas precharge }
+V_0    = 10 [L]           { gas volume at precharge }
+R_line = 5e9 [Pa-s/m^3]   { laminar line resistance }
+
+DYNAMIC charge (method = ida, time = 0 .. 60, points = 601)
+  der(V_g) = -(p_s - p)/R_line
+  p = p_0*V_0/V_g
+  V_g(0) = V_0
+END
+
+V_oil = V_0 - p_0*V_0/p_s   { oil stored once the accumulator reaches p_s }
+
+{ CHECK V_oil 0.005 1e-12 }
+PLOT 'Accumulator pressure'
+  kind = xy
+  x = time
+  y = p
+END`,
+  },
+  {
+    id: 'lab-quarter-car',
+    title: 'Lab — quarter-car resonance',
+    description: 'A graded live lab: a quarter car rides a sinusoidal road; move the road frequency live onto the body resonance and watch the body amplitude grow on an X-Y plot. Run it live from the lesson panel. Solve (F2).',
+    category: 'Labs',
+    text: `// frees-language: 2
+{ Lab — quarter-car resonance.
+
+  A quarter car: the body m_s sits on the suspension k_s, c_s over the
+  wheel m_u, which rides the road through the tyre stiffness k_t. The road
+  is a sine of amplitude A_road at f_road. Its phase phi is a state, so a
+  live change of frequency keeps the road continuous.
+
+  In the steady state the body moves at the road frequency with amplitude
+  H_body*A_road, where with s = j*omega
+    H_body = |k_t*(k_s + c_s*s)| / |(m_s*s^2 + c_s*s + k_s)*(m_u*s^2 + c_s*s + k_s + k_t) - (c_s*s + k_s)^2|
+  written out below in real arithmetic. The body resonance is near
+  1.18 Hz; the wheel hop is near 10.6 Hz.
+
+  Source: T. D. Gillespie, Fundamentals of Vehicle Dynamics, SAE, 1992,
+  ch. 5 (ride). }
+
+m_s    = 250 [kg]        { sprung (body) mass }
+m_u    = 40 [kg]         { unsprung (wheel) mass }
+k_s    = 16000 [N/m]     { suspension stiffness }
+c_s    = 1000 [N-s/m]    { damper }
+k_t    = 160000 [N/m]    { tyre stiffness }
+A_road = 0.02 [m]        { road amplitude }
+f_road = 0.5 [Hz]        { road frequency: the lab's slider }
+
+DYNAMIC ride (method = ode45, time = 0 .. 24, points = 1201)
+  der(phi) = 2*pi#*f_road
+  y_r = A_road*sin(phi)
+  der(z_s) = v_s
+  der(z_u) = v_u
+  m_s*der(v_s) = -k_s*(z_s - z_u) - c_s*(v_s - v_u)
+  m_u*der(v_u) = k_s*(z_s - z_u) + c_s*(v_s - v_u) - k_t*(z_u - y_r)
+  phi(0) = 0
+  z_s(0) = 0
+  z_u(0) = 0
+  v_s(0) = 0
+  v_u(0) = 0
+END
+
+omega  = 2*pi#*f_road
+a_h    = k_s - m_s*omega^2
+b_h    = omega*c_s
+c_h    = k_s + k_t - m_u*omega^2
+H_body = k_t*sqrt(k_s^2 + b_h^2)/sqrt((a_h*c_h - k_s^2)^2 + b_h^2*(a_h + c_h - 2*k_s)^2)   { body transmissibility }
+X_body = H_body*A_road                                                                  { steady body amplitude }
+
+{ CHECK H_body 1.19832696263027 1e-9 }
+{ CHECK X_body 0.0239665392526055 1e-11 }
+PLOT 'Body against road'
+  kind = xy
+  x = y_r
+  y = z_s
+END`,
   }
 ]
 
