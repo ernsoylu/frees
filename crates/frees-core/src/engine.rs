@@ -4123,7 +4123,7 @@ fn seed_refrigerant_pressure(expr: &Expr, specs: &mut BTreeMap<String, VarSpec>,
                                 _ => None,
                             },
                         )
-                        .filter(|name| needs_seed(name, specs))
+                        .filter(|name| needs_seed(name, specs) || has_open_bound(name, specs))
                         .collect();
                     if !pending.is_empty() {
                         let p_nom = crate::props::propfun::nominal_pressure(tokens[2]);
@@ -4310,9 +4310,22 @@ fn apply_nominal_guess(
     spec.guess = nominal.clamp(spec.lower, spec.upper);
 }
 
+/// Does this variable still lack a lower or an upper bound?
+fn has_open_bound(var: &str, specs: &BTreeMap<String, VarSpec>) -> bool {
+    specs
+        .get(var)
+        .is_some_and(|spec| spec.lower.is_infinite() || spec.upper.is_infinite())
+}
+
 /// [`apply_nominal_guess`] plus physical bounds where the user left them open,
 /// so Newton's line-search clamp keeps the variable in a valid region. Port of
 /// `applyNominalGuessWithBounds`. User guesses and user-set bounds always win.
+///
+/// A user guess keeps its value, but no longer drops the box: a guessed
+/// refrigerant pressure without one let a full Newton step take it negative.
+/// Departs from the Java, which returned before bounding a guessed variable.
+/// The box is added only when it holds the guess, since a guess outside it
+/// means the user is solving outside the operating band on purpose.
 fn apply_nominal_guess_with_bounds(
     var: &str,
     nominal: f64,
@@ -4335,7 +4348,15 @@ fn apply_nominal_guess_with_bounds(
         return;
     };
     if spec.guess != DEFAULT_GUESS {
-        return; // user/GUI guess wins — and keeps its bounds too
+        if (lo..=hi).contains(&spec.guess) {
+            if spec.lower.is_infinite() {
+                spec.lower = lo;
+            }
+            if spec.upper.is_infinite() {
+                spec.upper = hi;
+            }
+        }
+        return;
     }
     let use_lo = if spec.lower.is_infinite() {
         lo
@@ -6251,6 +6272,31 @@ mod tests {
             (actual - expected).abs() <= tolerance,
             "expected {expected}, got {actual}"
         );
+    }
+
+    /// A guessed variable keeps its guess and gains the physical box where the
+    /// user left it open (a guessed refrigerant pressure used to drop it); a
+    /// guess outside the box leaves the variable unbounded, and a user bound
+    /// is never replaced.
+    #[test]
+    fn a_guessed_variable_keeps_its_physical_box() {
+        let spec = |guess, lower| VarSpec {
+            guess,
+            lower,
+            upper: f64::INFINITY,
+        };
+        let mut specs = BTreeMap::from([
+            ("p_in".to_string(), spec(8.0e5, f64::NEG_INFINITY)),
+            ("p_low".to_string(), spec(5.0e3, f64::NEG_INFINITY)),
+            ("p_user".to_string(), spec(8.0e5, 2.0e5)),
+        ]);
+        for name in ["p_in", "p_low", "p_user"] {
+            apply_nominal_guess_with_bounds(name, 3.0e6, 1.0e4, 6.0e6, &mut specs, Missing::Skip);
+        }
+        let get = |n: &str| (specs[n].guess, specs[n].lower, specs[n].upper);
+        assert_eq!(get("p_in"), (8.0e5, 1.0e4, 6.0e6));
+        assert_eq!(get("p_low"), (5.0e3, f64::NEG_INFINITY, f64::INFINITY));
+        assert_eq!(get("p_user"), (8.0e5, 2.0e5, 6.0e6));
     }
 
     #[test]
