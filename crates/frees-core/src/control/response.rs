@@ -60,6 +60,39 @@ pub enum Kind {
     Lsim,
 }
 
+/// A time grid a `step$…$g` / `impulse$…$g` call carries as three numbers
+/// `(form, a, p)` instead of its N samples (FX6). Form 0 is `linspace`'s own
+/// formula `a + (p - a)·k/(n - 1)`; form 1 is `a + k·p`, the default grid and a
+/// `FOR` loop's `t[i] = (i - 1)*dt`. [`as_grid`] accepts a sample vector only
+/// when this rebuilds every sample bit for bit, so the answers do not move.
+pub(crate) fn grid_samples(form: f64, a: f64, p: f64, n: usize) -> Vec<f64> {
+    (0..n)
+        .map(|k| {
+            if form == 0.0 {
+                a + (p - a) * (k as f64) / ((n - 1) as f64)
+            } else {
+                a + (k as f64) * p
+            }
+        })
+        .collect()
+}
+
+/// The `(form, a, p)` of [`grid_samples`] that rebuilds `t` exactly, if any.
+pub(crate) fn as_grid(t: &[f64]) -> Option<[f64; 3]> {
+    let n = t.len();
+    if n < 2 || t.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    [[0.0, t[0], t[n - 1]], [1.0, t[0], t[1] - t[0]]]
+        .into_iter()
+        .find(|&[form, a, p]| {
+            grid_samples(form, a, p, n)
+                .iter()
+                .zip(t)
+                .all(|(x, y)| x.to_bits() == y.to_bits())
+        })
+}
+
 /// Time response of a transfer function `num/den` (descending powers).
 /// Port of `TimeResponse.response`.
 ///

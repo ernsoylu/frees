@@ -234,6 +234,24 @@ fn inline_constant_response_samples(equations: &mut [Equation]) {
                 }
             }
         }
+        // A step or impulse grid that `response::grid_samples` rebuilds bit for
+        // bit goes in as its three numbers (`…$g`), so the N calls stop
+        // carrying N samples each. lsim's `u` has no such form and stays.
+        if function.starts_with("lsim$") {
+            continue;
+        }
+        let samples: Option<Vec<f64>> = args[first..]
+            .iter()
+            .map(|arg| match arg {
+                Expr::Num { value, .. } => Some(*value),
+                _ => None,
+            })
+            .collect();
+        if let Some(grid) = samples.and_then(|t| crate::control::response::as_grid(&t)) {
+            args.truncate(first);
+            args.extend(grid.map(Expr::num));
+            function.push_str("$g");
+        }
     }
 }
 
@@ -4486,6 +4504,39 @@ mod tests {
             let name = format!("y[{k}]");
             assert_eq!(ours.values[&name], grid.values[&name], "{name}");
         }
+    }
+
+    /// FX6: a grid `response::grid_samples` rebuilds bit for bit (a `FOR`
+    /// loop's, `linspace`'s, the default one) goes into each call as three
+    /// numbers after the model's; an irregular one keeps its N samples.
+    #[test]
+    fn a_regular_time_grid_goes_into_the_response_as_three_numbers() {
+        let arg_counts = |source: &str| -> Vec<(bool, usize)> {
+            expand(source)
+                .iter()
+                .filter_map(|eq| match &eq.rhs {
+                    Expr::Call { function, args } if function.starts_with("step$") => {
+                        Some((function.ends_with("$g"), args.len()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let model = "num = [1]\nden = [1, 1]\n";
+        for t in [
+            "dt = 10/49\nFOR i = 1 TO 50\n  t[i] = (i-1)*dt\nEND\n[y] = step(num, den, t[1:50])\n",
+            "t = linspace(0, 10, 50)\n[y] = step(num, den, t)\n",
+            "[y, tt] = step(num, den)\n",
+        ] {
+            let counts = arg_counts(&format!("{model}{t}"));
+            assert!(
+                !counts.is_empty() && counts.iter().all(|&c| c == (true, 7)),
+                "{t}: {counts:?}"
+            );
+        }
+        // The padded model is 4 numbers; 4 irregular samples stay 4.
+        let irregular = format!("{model}t = [0, 1, 3, 4]\n[y] = step(num, den, t)\n");
+        assert!(arg_counts(&irregular).iter().all(|&c| c == (false, 8)));
     }
 
     fn expand_err(source: &str) -> String {
