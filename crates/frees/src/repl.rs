@@ -273,7 +273,11 @@ impl Outcome {
 /// Evaluate one REPL line against the cached workspace. Returns a
 /// `ReplResponse` JSON string; never a JS exception, because
 /// `ReplTerminal.tsx` calls it without a `catch`.
-pub fn evaluate(expression: &str, unit_system: UnitSystem) -> String {
+///
+/// `keep_ans` evaluates without storing the result in `ans`: the schematic's
+/// operating-point cards read a map table this way, and their lookups must
+/// not replace what the user last computed.
+pub fn evaluate(expression: &str, unit_system: UnitSystem, keep_ans: bool) -> String {
     let _ = unit_system; // the workspace is already stored in display units
     let input = expression.trim();
     if input.is_empty() {
@@ -337,14 +341,16 @@ pub fn evaluate(expression: &str, unit_system: UnitSystem) -> String {
     if let Expr::Var(name) = &expr {
         let key = name.to_ascii_lowercase();
         if let Some(var) = SESSION.with(|cell| cell.borrow().vars.get(&key).cloned()) {
-            define(
-                "ans",
-                var.si,
-                var.display,
-                &var.unit,
-                var.uncertainty,
-                false,
-            );
+            if !keep_ans {
+                define(
+                    "ans",
+                    var.si,
+                    var.display,
+                    &var.unit,
+                    var.uncertainty,
+                    false,
+                );
+            }
             return Outcome::ok(
                 var.display,
                 format(var.display, &var.unit, var.uncertainty),
@@ -356,14 +362,14 @@ pub fn evaluate(expression: &str, unit_system: UnitSystem) -> String {
         }
     }
 
-    evaluated(&expr, None).to_json()
+    evaluated(&expr, None, keep_ans).to_json()
 }
 
 /// The general-expression arm of `ReplEvaluator.evaluate`, plus the
 /// `assignTo` branch `assignment` shares with it (`ReplEvaluator.evaluated`).
 ///
 /// The unit is empty by construction — see the module docs' divergence note.
-fn evaluated(expr: &Expr, assign_to: Option<&str>) -> Outcome {
+fn evaluated(expr: &Expr, assign_to: Option<&str>, keep_ans: bool) -> Outcome {
     let si = match eval_in_workspace(expr) {
         Ok(value) => value,
         Err(err) => return Outcome::fail(err.to_string_message()),
@@ -374,7 +380,9 @@ fn evaluated(expr: &Expr, assign_to: Option<&str>) -> Outcome {
     let body = format(si, "", None);
     match assign_to {
         None => {
-            define("ans", si, si, "", None, false);
+            if !keep_ans {
+                define("ans", si, si, "", None, false);
+            }
             Outcome::ok(si, body, String::new(), None).named("ans")
         }
         Some(target) => {
@@ -414,7 +422,7 @@ fn assignment(target: &str, rhs: &str) -> Outcome {
              the array in the document.",
         );
     }
-    evaluated(&expr, Some(target))
+    evaluated(&expr, Some(target), false)
 }
 
 /// Evaluate against the workspace's **SI** values, with the last solved
@@ -837,7 +845,7 @@ mod tests {
     }
 
     fn line(input: &str) -> Value {
-        parsed(&evaluate(input, UnitSystem::Si))
+        parsed(&evaluate(input, UnitSystem::Si, false))
     }
 
     #[test]
@@ -859,6 +867,19 @@ mod tests {
         assert_eq!(v["value"].as_f64(), Some(300.0), "{v}");
         assert_eq!(v["text"], "300 [K]", "{v}");
         assert_eq!(v["name"], "ans", "{v}");
+    }
+
+    /// The schematic's map-table lookups evaluate with `keep_ans`, so they
+    /// answer without replacing what the user last computed.
+    #[test]
+    fn a_keep_ans_evaluation_leaves_ans_alone() {
+        seed("x = 9\n");
+        assert_eq!(line("x + 1")["value"].as_f64(), Some(10.0));
+        let quiet = parsed(&evaluate("2 * x", UnitSystem::Si, true));
+        assert_eq!(quiet["value"].as_f64(), Some(18.0), "{quiet}");
+        let quiet_var = parsed(&evaluate("x", UnitSystem::Si, true));
+        assert_eq!(quiet_var["value"].as_f64(), Some(9.0), "{quiet_var}");
+        assert_eq!(line("ans")["value"].as_f64(), Some(10.0));
     }
 
     #[test]

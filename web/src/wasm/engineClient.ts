@@ -547,9 +547,10 @@ export async function wasmCheck(
 export async function wasmReplEvaluate(
   expression: string,
   unitSystem: string,
+  keepAns = false,
 ): Promise<ReplResponse> {
   return JSON.parse(
-    (await call('replEvaluate', [JSON.stringify({ expression, unitSystem })])).result,
+    (await call('replEvaluate', [JSON.stringify({ expression, unitSystem, keepAns })])).result,
   ) as ReplResponse
 }
 
