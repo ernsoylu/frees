@@ -632,11 +632,11 @@ export default function App() {
   const [slidersStale, setSlidersStale] = useState(false)
   // RUN-07: named input scenarios (a project slice), their own undo history,
   // whether the result on screen predates the scenario now chosen, and the
-  // pinned baseline run (kept for the session, not saved).
+  // pinned baseline run (a project slice since v8).
   const [scenarios, setScenarios] = useState<ScenarioState>(() => boot?.scenarios ?? EMPTY_SCENARIOS)
   const [scenarioHistory, setScenarioHistory] = useState<{ done: ScenarioState[]; undone: ScenarioState[] }>({ done: [], undone: [] })
   const [scenarioStale, setScenarioStale] = useState(false)
-  const [baseline, setBaseline] = useState<Baseline | null>(null)
+  const [baseline, setBaseline] = useState<Baseline | null>(() => boot?.baseline ?? null)
   const [conversions, setConversions] = useState<Record<string, { scale: number; shift: number } | null>>({})
   // RUN-05: playback of the current dynamic run's recorded samples; reset by every new result.
   const [playback, setPlayback] = useState<{ of: SolveResponse | null; table: string | null; index: number | null; playing: boolean }>({ of: null, table: null, index: null, playing: false })
@@ -1141,12 +1141,13 @@ export default function App() {
       analyzers: analyzersRef.current,
       sliders: pinnedSliders,
       scenarios,
+      baseline,
       schematic,
     }),
     // `text` stays a dependency so the autosave effect keyed on this callback
     // still refreshes when the (deferred) editor document state lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, varDrafts, stopCriteria, unitSystem, fillMissing, stateUnitIds, tables, plots, pinnedSliders, scenarios, schematic],
+    [text, varDrafts, stopCriteria, unitSystem, fillMissing, stateUnitIds, tables, plots, pinnedSliders, scenarios, baseline, schematic],
   )
   useEffect(() => {
     currentSlicesRef.current = currentSlices
@@ -1250,7 +1251,7 @@ export default function App() {
     setScenarios(p.scenarios ?? EMPTY_SCENARIOS)
     setScenarioHistory({ done: [], undone: [] })
     setScenarioStale(false)
-    setBaseline(null)
+    setBaseline(p.baseline ?? null)
     setSchematic(p.schematic ?? EMPTY_PRESENTATION)
     // D10/D11 compatibility notices: the spreadsheet and Data Analyzer
     // features are removed, but the data in the file is preserved (inert),
