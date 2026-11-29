@@ -46,16 +46,19 @@ The rest of that rule still binds: no new docking, chart or icon package; no com
 - **Docs move with the shell.** `getting_started.md` and the "Tools → …" paths (`multidomain_examples.md`, `advanced_solving.md`, `analysis_examples.md`, `language_fundamentals.md`, `tutorials.md`, `architecture_deployment.md`, `diagrams_plots.md`, `components.md`) change in the PR that changes the route. So do the registry's user-visible `location` strings. Run `compile-docs`, `check-examples` and `build-book`.
 
 **Phases.**
-1. **F2-1 Foundations.**
-   - `theme.ts` replaces Mantine's `teal` with the F2 accent ramp, so all 145 `color="teal"` call sites follow without being edited one by one. It also adds warm greys, F2 dark surfaces, the Geist faces, radii and elevations.
-   - `f2tokens.css` carries the Figma Theme variables as `--f2-*`, for light and dark, and points Mantine's body, text, dimmed and border variables at them.
-   - Gates: the test suite, a contrast test on the token pairs (WCAG AA), and a light and dark screenshot of the current shell.
-   - The Book inherits the colours. Loading Geist in the Book is a follow-up.
-2. **F2-2 Shell.**
-   - A left rail with Home, Model, Results, Explore, Live and Library, plus Settings.
-   - One top bar: project title and save state, the mode switch, Search or run a command (⌘K, the existing Spotlight), one status pill, a quiet Re-solve and Share.
-   - Rail and top bar sit behind `frees.shell2`. The dockview stays as the body of each space.
-   - Gate: the parity test above, and `workspaceUx.test.tsx` rewritten for the rail.
+1. **F2-1 Foundations.** Done (#212). Follow-up: the Book takes the colours but does not load Geist yet.
+2. **F2-2 Shell.** First cut on `f2-shell`, behind **Preferences → FREES 2 workspace (preview)** (`frees.shell2`).
+   - Done:
+     - `Shell2.tsx` draws the rail and the top bar. The rail has Home, Model, Results, Explore, Live and Library, plus Settings. The top bar has the project menu (Rename and every File command), the save state, the space's menu, Search or run a command (the existing Spotlight), one status pill, Check, Solve/Re-solve (Stop with the progress while a job runs) and Share.
+     - Model, Results and Live are dock perspectives (`model`, `outputs`, `live`). Leaving a space serialises its windows and coming back restores them.
+     - Home, Explore and Library open their menus from the rail until F2-5 and F2-7 give them a surface.
+     - `SHELL_SPACES` in `commands.tsx` is the one map. Where Is a Command? names the new place.
+     - The parity test holds every command the old chrome reaches (permanent ribbon tabs, File, Tools, the rail menus, the mobile menu) to a space, the project menu or the top bar. The exceptions are `view.ribbon`, and the window commands, which stay on every tab's menu.
+   - Open:
+     - The mode switch (Equations, Diagram, Side by side) moves to F2-3 with the Model space.
+     - The Functions menu's category browser is reached through Insert Function… only.
+     - Phones keep `MobileLayout` until F2-9.
+     - The e2e specs still drive the old chrome.
 3. **F2-3 Model space.**
    - Equations, Diagram and Side by side.
    - Inline value readouts on equation lines, and pinned results.

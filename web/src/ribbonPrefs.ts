@@ -41,3 +41,22 @@ export function writeRibbonDensity(d: RibbonDensity) {
     // storage unavailable
   }
 }
+
+// F2-2: the FREES 2 shell, behind its own flag until F2-10 makes it the default.
+export const SHELL2_KEY = 'frees.shell2'
+
+export function readShell2(): boolean {
+  try {
+    return localStorage.getItem(SHELL2_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function writeShell2(on: boolean) {
+  try {
+    localStorage.setItem(SHELL2_KEY, on ? '1' : '0')
+  } catch {
+    // storage unavailable: the choice lasts for this page only
+  }
+}

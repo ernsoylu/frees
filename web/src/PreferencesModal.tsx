@@ -7,7 +7,7 @@ import {
   UnitSystem,
 } from './api'
 import { dropPrecache, readDataSaver, writeDataSaver } from './dataSaver'
-import { writeRibbon } from './ribbonPrefs'
+import { writeRibbon, writeShell2 } from './ribbonPrefs'
 
 interface Props {
   criteria: StopCriteria
@@ -18,6 +18,9 @@ interface Props {
   /** Phase O: the ribbon flag, a device setting like data saver. */
   ribbon?: boolean
   onRibbonChange?: (on: boolean) => void
+  /** F2-2: the FREES 2 shell flag, a device setting like the ribbon. */
+  shell2?: boolean
+  onShell2Change?: (on: boolean) => void
 }
 
 type StopCriteriaField = Exclude<keyof StopCriteria, 'complexMode'>
@@ -47,8 +50,9 @@ const FIELDS: Field[] = [
   { key: 'elapsedTimeSeconds', label: 'Elapsed time (sec)', hint: 'Abort the solve after this many seconds' },
 ]
 
-export default function PreferencesModal({ criteria, unitSystem, fillMissing, onSave, onClose, ribbon = false, onRibbonChange }: Readonly<Props>) {
+export default function PreferencesModal({ criteria, unitSystem, fillMissing, onSave, onClose, ribbon = false, onRibbonChange, shell2 = false, onShell2Change }: Readonly<Props>) {
   const [ribbonDraft, setRibbonDraft] = useState(ribbon)
+  const [shell2Draft, setShell2Draft] = useState(shell2)
   const [draft, setDraft] = useState<Record<StopCriteriaField, string>>({
     maxIterations: String(criteria.maxIterations),
     relativeResiduals: String(criteria.relativeResiduals),
@@ -107,6 +111,10 @@ export default function PreferencesModal({ criteria, unitSystem, fillMissing, on
       writeRibbon(ribbonDraft)
       onRibbonChange?.(ribbonDraft)
     }
+    if (shell2Draft !== shell2) {
+      writeShell2(shell2Draft)
+      onShell2Change?.(shell2Draft)
+    }
     onSave({ ...criteria, ...parsed }, system, fillMissingState)
   }
 
@@ -133,6 +141,12 @@ export default function PreferencesModal({ criteria, unitSystem, fillMissing, on
           description="Replace the Functions and Tools menus with tabs of labelled commands, and add a status bar. Every command stays in the palette (Ctrl+K)."
           checked={ribbonDraft}
           onChange={(e) => setRibbonDraft(e.currentTarget.checked)}
+        />
+        <Switch
+          label="FREES 2 workspace (preview)"
+          description="A rail of spaces (Model, Results, Live; Home, Explore and Library as menus) and one quiet top bar. The windows stay as they are; every command stays in the palette (Ctrl+K)."
+          checked={shell2Draft}
+          onChange={(e) => setShell2Draft(e.currentTarget.checked)}
         />
         <Divider />
         <Select

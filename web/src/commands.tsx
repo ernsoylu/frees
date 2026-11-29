@@ -282,6 +282,34 @@ export const MOBILE_MENU: readonly MenuEntry[] = [
   'app.preferences', '-', 'file.example', 'help.docs',
 ]
 
+// --- FREES 2 shell (F2-2): the spaces on the left rail. ---
+
+/** A space either rebuilds the dock (`perspective`, its menu in the top bar)
+ *  or, until its own surface lands (F2-5, F2-7), opens its menu from the rail. */
+export interface ShellSpace { id: string; label: string; menu: readonly MenuEntry[]; perspective?: 'model' | 'outputs' | 'live' }
+
+export const SHELL_SPACES: readonly ShellSpace[] = [
+  { id: 'home', label: 'Home', menu: ['help.gettingStarted', '-', 'file.new', 'file.open', 'file.example', 'file.url', 'file.library'] },
+  { id: 'model', label: 'Model', perspective: 'model', menu: [
+    { label: 'Views' }, 'view.editor', 'view.schematic', 'view.inspector', 'view.problems', 'view.terminal', '-',
+    { label: 'Build' }, 'insert.function', 'tool.componentWizard', 'tool.variableInfo', '-',
+    { label: 'Run' }, 'model.check', 'model.solve', 'run.findAll', 'run.complex', 'app.stopCriteria',
+  ] },
+  { id: 'results', label: 'Results', perspective: 'outputs', menu: [
+    { label: 'Views' }, 'view.variables', 'view.tables', 'view.plots', 'view.states', 'view.runs', '-',
+    { label: 'Create' }, 'table.newParametric', 'table.newFunction1', 'table.newFunction2', 'table.importCsv', 'state.newTable', 'plot.newXY', 'plot.newProperty', 'plot.newPsychro', '-',
+    { label: 'Data' }, 'data.tableOps', 'data.functionFromColumns', 'table.exportData', 'table.exportReport', 'file.exportText',
+  ] },
+  { id: 'explore', label: 'Explore', menu: [
+    { label: 'Ask the model' }, 'table.newParametric', 'tool.minMax', 'tool.curveFit', 'tool.parameterFit', 'tool.monteCarlo', 'tool.sensitivity', 'tool.pidTuner', 'view.digitizer', '-', 'view.runs',
+  ] },
+  { id: 'live', label: 'Live', perspective: 'live', menu: ['view.variables', 'view.runs'] },
+  { id: 'library', label: 'Library', menu: ['file.library', 'file.example', '-', { label: 'Reference' }, 'help.docs', 'help.whereIs', 'help.shortcuts'] },
+  { id: 'settings', label: 'Settings', menu: ['app.preferences', 'app.stopCriteria', 'view.theme', '-', { label: 'Window layout' }, ...LAYOUT_MENU, '-', 'app.about'] },
+]
+/** What the top bar itself runs; the project title's menu is `FILE_MENU`. */
+export const SHELL_TOP_BAR: readonly CommandId[] = ['run.check', 'run.solve', 'run.stop', 'app.palette', 'file.share']
+
 // --- The ribbon (Phase O): permanent tabs, then the contextual ones. ---
 
 export interface RibbonGroup { label: string; items: readonly CommandId[] }
@@ -383,8 +411,14 @@ export function ribbonLocation(id: CommandId): string | null {
  * it (a contextual tab appears only with its window, so it is not offered);
  * `path` names the place in words, ribbon first when the ribbon is on.
  */
-export function commandHome(id: CommandId, ribbon: boolean): { tab: string | null; path: string } {
+export function commandHome(id: CommandId, ribbon: boolean, shell2 = false): { tab: string | null; path: string } {
   const spec = COMMAND_SPECS[id] as CommandSpec
+  if (shell2) {
+    const space = SHELL_SPACES.find((sp) => sp.menu.includes(id))
+    const where = space ? (space.perspective ? `Top bar ▸ ${space.label} menu` : `Rail ▸ ${space.label}`)
+      : FILE_MENU.includes(id) ? 'Top bar ▸ project menu' : SHELL_TOP_BAR.includes(id) ? 'Top bar' : spec.location
+    return { tab: null, path: `${where}${spec.shortcut ? ` · ${spec.shortcut.map(keyLabel).join('+')}` : ''}` }
+  }
   const tab = ribbon ? RIBBON_TABS.find((t) => t.groups.some((g) => g.items.includes(id))) : undefined
   const group = tab?.groups.find((g) => g.items.includes(id))
   const context = ribbon && !tab ? Object.values(CONTEXT_TABS).find((t) => t.groups.some((g) => g.items.includes(id))) : undefined
@@ -395,6 +429,7 @@ export function commandHome(id: CommandId, ribbon: boolean): { tab: string | nul
 
 /** Every id a menu surface shows, for the parity test. */
 export const MENU_SURFACES: Record<string, readonly MenuEntry[]> = {
+  ...Object.fromEntries(SHELL_SPACES.map((sp) => [`Shell ▸ ${sp.label}`, sp.menu])),
   File: FILE_MENU, Tools: TOOLS_MENU, 'Rail ▸ Tables': RAIL_TABLES_NEW, 'Rail ▸ Plots': RAIL_PLOTS_NEW, 'Rail ▸ Layout': LAYOUT_MENU, Mobile: MOBILE_MENU,
 }
 

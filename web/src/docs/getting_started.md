@@ -339,6 +339,14 @@ Turn on **Preferences → Ribbon (preview)** to replace the Functions and Tools 
 
 Focusing a table, a plot, the schematic or the digitizer adds its own tab (**Table**, **Plot**, **Schematic**, **Digitizer**) without switching to it. The **Schematic** tab holds the drawing's commands in labelled groups: Sheets, Model (Add component, List, Search, connect two ports), Edit, Arrange, Overlay, Annotate, Drawing Views (saved views of the drawing, and Export) and Zoom. The drawing keeps a compact strip with the sheet, the breadcrumb, zoom and fit, and the selection and issue counts, and every canvas key still works; its view settings move to **View → Schematic**. A greyed command stays focusable and its tooltip says why it is unavailable. **Save**, **Undo** and **Redo** sit beside the File menu; Undo and Redo act on the focused Editor, Tables workbook or schematic. The ribbon collapses with `Ctrl + F1` or a double-click on a tab (it starts collapsed on windows under 900 px tall); a click on a tab then opens it over the workspace. A status bar along the bottom shows where Save writes, the solve state and time, the unit system, warnings, the layout and the engine.
 
+## The FREES 2 workspace (preview)
+Turn on **Preferences → FREES 2 workspace (preview)** to try the new layout. The left rail holds spaces instead of windows:
+
+- **Model**, **Results** and **Live** each arrange the windows for one job: the Editor and the Schematic; the plots and fluid states with the Variable Explorer; the Editor with the Variable Explorer and its live bar. Leaving a space keeps its windows as you left them, and coming back restores them. Closing a window never deletes its data.
+- **Home**, **Explore** and **Library** open a menu: starting or opening a project; the analysis tools and a new parametric table; your browser projects, examples, the documentation and **Where Is a Command?…**. **Settings** holds Preferences, Stop Criteria, the theme, window layouts and About.
+
+The top bar keeps one of everything: the project name (its menu has Rename and every File command) and whether it is saved, the current space's menu, **Search or run a command** (`Ctrl + K`), the status pill, **Check**, **Solve** (it reads **Re-solve** once there is a result, and turns into **Stop** with the progress while a job runs) and **Share**. Every command keeps its key and stays in the palette, and **Where Is a Command?…** names its place in the new layout.
+
 [Related: gs-units-check, variables, repl]
 
 [Topic: reports]

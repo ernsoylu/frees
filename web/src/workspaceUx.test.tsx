@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import MobileLayout from './MobileLayout'
 import Workspace from './Workspace'
 import { Rail, TopBar } from './WorkspaceChrome'
+import { SpaceBar, SpaceRail } from './Shell2'
+import { stubJsdomForApp } from './test/appHarness'
 import { COMMAND_SPECS, resolveCommands, type CommandHandlers, type CommandId } from './commands'
 import { newFunctionTable, newParamTable } from './tables'
 import { TABLES_WORKBOOK_WINDOW_ID } from './tablesGrid/tablesWorkbookBridge'
@@ -148,4 +150,32 @@ it('names the run target beside Check and Solve, and keeps Stop while any job ru
   view.rerender(shell(<TopBar {...topBarProps({ targetLabel: 'Model', runBusy: true })} />))
   expect(screen.getByTestId('run-target')).toHaveTextContent('Model')
   expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+})
+
+it('FREES 2 shell: a space is one click, and a launcher opens its menu (F2-2)', async () => {
+  stubJsdomForApp({ phone: false })
+  const onSpace = vi.fn()
+  render(shell(<SpaceRail space="model" onSpace={onSpace} commands={testCommands()} />))
+  expect(screen.getByRole('button', { name: 'Model' })).toHaveAttribute('aria-current', 'page')
+  fireEvent.click(screen.getByRole('button', { name: 'Results' }))
+  expect(onSpace).toHaveBeenCalledWith('results')
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }))
+  expect(await screen.findByRole('menuitem', { name: 'Optimization…' })).toBeInTheDocument()
+  expect(onSpace).toHaveBeenCalledTimes(1)
+})
+
+it('FREES 2 top bar: one Solve that becomes Re-solve, Stop with the progress while a job runs, Share (F2-2)', () => {
+  const onSolve = vi.fn()
+  const cmds = testCommands()
+  const base = { ...topBarProps({ onSolve }), commands: cmds, space: 'model', dirty: true }
+  const view = render(shell(<SpaceBar {...base} />))
+  expect(screen.getByTestId('save-state')).toHaveTextContent('Unsaved changes')
+  fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
+  expect(onSolve).toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+  expect(cmds['file.share'].run).toHaveBeenCalled()
+  view.rerender(shell(<SpaceBar {...base} result={{} as never} />))
+  expect(screen.getByRole('button', { name: 'Re-solve' })).toBeInTheDocument()
+  view.rerender(shell(<SpaceBar {...base} solving runBusy solveProgress={0.42} />))
+  expect(screen.getByRole('button', { name: 'Stop · 42%' })).toBeInTheDocument()
 })
