@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client'
 import '@mantine/core/styles.css'
 import '@mantine/notifications/styles.css'
 import '@mantine/spotlight/styles.css'
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
+import './f2tokens.css'
 // KaTeX's stylesheet is imported by Latex.tsx, its only consumer, NOT here.
 // Importing it at the entry pulled the whole `katex` manual chunk onto the boot
 // path: manualChunks routes anything matching /katex/ — the stylesheet included
@@ -52,13 +55,13 @@ setupPwa()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <MantineProvider theme={theme} defaultColorScheme="dark" forceColorScheme={EMBED.theme ?? undefined}>
+    <MantineProvider theme={theme} defaultColorScheme="auto" forceColorScheme={EMBED.theme ?? undefined}>
       <Notifications position="bottom-right" />
       <ErrorBoundary>
         <Suspense
           fallback={
             <Center h="100vh">
-              <Loader color="teal" />
+              <Loader />
             </Center>
           }
         >

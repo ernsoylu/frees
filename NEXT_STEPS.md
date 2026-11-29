@@ -26,6 +26,65 @@ decision's guess (#144); FX8/E04, vapour-side superheat from the dew point (#145
 
 ## 2. Open Work, in priority order
 
+### F2. FREES 2 frontend
+
+**Source.** The FREES 2 design, Figma file `SHIyfVVicYxMCbXqzedk8Z`, pages 00–10. It has 34 screens, and every one is built from the F2 components on page 01. Its last critique (2026-11-29) scored 37/40. The Figma file is the source of truth for tokens, type, components and screens.
+
+**Owner decision (2026-11-29).** The owner asked for this plan to be implemented, so the RustGIS visual-identity freeze in §2 *Standing rules* is lifted for F2. In its place:
+- the F2 green accent (`#087A5A` light, `#34D3A6` dark);
+- light and dark following the system;
+- Geist and Geist Mono, self-hosted under OFL-1.1;
+- a 10 px `md` radius;
+- a quiet Re-solve instead of the teal → cyan gradient.
+
+The rest of that rule still binds: no new docking, chart or icon package; no command removed until the parity test shows another route; closing a view never deletes data.
+
+**Binding rules.**
+- **One route per phase.** Each phase lands behind the `frees.shell2` preview flag until its parity test passes. The flag is read the same way as `frees.ribbon` in `ribbonPrefs.ts`. The `commands.test.ts` parity test is extended, not weakened: every `COMMAND_SPECS` id must be reachable from the palette and from one space.
+- **Reuse, don't fork.** Spaces host the existing panels and tools (`panelContent`, `ToolFrame`, `LiveBar`, `SchematicTab`), not copies of them. Analysis tools keep their `ToolFrame` step order.
+- **Numbers on screens come from the engine.** No mock values ship. A design value that the engine cannot produce is an engine item (FX), not a frontend one.
+- **Docs move with the shell.** `getting_started.md` and the "Tools → …" paths (`multidomain_examples.md`, `advanced_solving.md`, `analysis_examples.md`, `language_fundamentals.md`, `tutorials.md`, `architecture_deployment.md`, `diagrams_plots.md`, `components.md`) change in the PR that changes the route. So do the registry's user-visible `location` strings. Run `compile-docs`, `check-examples` and `build-book`.
+
+**Phases.**
+1. **F2-1 Foundations.**
+   - `theme.ts` replaces Mantine's `teal` with the F2 accent ramp, so all 145 `color="teal"` call sites follow without being edited one by one. It also adds warm greys, F2 dark surfaces, the Geist faces, radii and elevations.
+   - `f2tokens.css` carries the Figma Theme variables as `--f2-*`, for light and dark, and points Mantine's body, text, dimmed and border variables at them.
+   - Gates: the test suite, a contrast test on the token pairs (WCAG AA), and a light and dark screenshot of the current shell.
+   - The Book inherits the colours. Loading Geist in the Book is a follow-up.
+2. **F2-2 Shell.**
+   - A left rail with Home, Model, Results, Explore, Live and Library, plus Settings.
+   - One top bar: project title and save state, the mode switch, Search or run a command (⌘K, the existing Spotlight), one status pill, a quiet Re-solve and Share.
+   - Rail and top bar sit behind `frees.shell2`. The dockview stays as the body of each space.
+   - Gate: the parity test above, and `workspaceUx.test.tsx` rewritten for the rail.
+3. **F2-3 Model space.**
+   - Equations, Diagram and Side by side.
+   - Inline value readouts on equation lines, and pinned results.
+   - The error hint with Apply fix, which shows the changed line first and offers Undo afterwards (critique P2).
+   - The inspector with Setup, Results and Ports tabs.
+4. **F2-4 Results space.** Pinned, Tables and Charts; the readout strip; the chart-setup sheet; the P-h / T-s / psychrometric switch.
+5. **F2-5 Explore space.**
+   - Question cards: what if I vary an input, best design, fit data, how sure am I, which inputs matter, over time, tune a controller, digitise a chart.
+   - Each card opens its existing tool in a side sheet with one Run button.
+   - A sweep shows rows as they finish, with worker progress and Cancel (screen 31).
+6. **F2-6 Live space.** `LiveBar`, the scope, live inputs and the change log hosted as a space instead of inside the Variable Explorer panel.
+7. **F2-7 Home and Library.**
+   - Home: start blank, templates, recent, Learn in 5 minutes.
+   - Library: Projects, Components, Fluids, Examples, Reference. The `/help` page becomes Library › Reference; its route stays for links.
+8. **F2-8 Long runs and failures (screens 31–34).**
+   - Sweep progress.
+   - A non-converging block, explained, with Go to line and Set guess.
+   - An out-of-range property warning. This needs the engine item below.
+   - A fluid download's progress and its failure.
+9. **F2-9 Devices.** A tablet bottom-sheet inspector with steppers, and the phone tab bar (`MobileLayout`) with the same five spaces.
+10. **F2-10 Retire.** The ribbon and its preview flag are removed, `frees.shell2` becomes the default, and the old chrome is deleted. This happens only after the usability sessions below pass with the new shell.
+
+**Engine prerequisite (FX).** A property call below a fluid's `Tmin` or triple point extrapolates silently. For example, `Enthalpy(R134a, T=-110 [C], P=100 [kPa])` returns 63.57 kJ/kg with no warning, while FX3d warns above `Tmax`/`pmax`. Add the matching warning and source span, so F2-8's screen 33 shows engine output.
+
+**Open findings from the design (owner decisions).**
+- Progress and slider fills in the Figma library come in 10 % steps; the code renders exact values.
+- Screens 32 and 33 should link to the reference page of the property function involved.
+- The spring, mass and thermal-resistance glyphs redrawn in Figma are not yet in `schematic/symbols.ts`.
+
 ### FX. Correctness fixes from the 2026-11-23 engine audit
 
 **Source.** About 120 probe documents were run through the WASM module, and the
@@ -78,7 +137,7 @@ each item carries its own repro, and each fix lands with that repro as a test.
 ### Standing rules
 
 - **CircuitJS (GPL-2.0-or-later).** No code, translated code, constants, icons, help text or example circuits. Behaviour only, reimplemented from physics with frees' own sources.
-- **RustGIS (Apache-2.0).** Patterns only. Visual identity is frozen: teal primary, dark default, `md` radius, Cascadia Code, the teal → cyan Solve gradient, and the existing chart, CodeMirror and Glide palettes. No new docking, chart or icon package. No command is removed until the parity test shows another route to it. Closing a view never deletes data.
+- **RustGIS (Apache-2.0).** Patterns only. The visual identity is the FREES 2 one (F2, owner decision 2026-11-29): the F2 accent, light and dark following the system, Geist and Geist Mono, the 10 px `md` radius, a quiet Re-solve, and the existing chart, CodeMirror and Glide palettes until an F2 phase replaces them. No new docking, chart or icon package. No command is removed until the parity test shows another route to it. Closing a view never deletes data.
 
 ---
 
