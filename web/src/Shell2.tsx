@@ -1,6 +1,6 @@
 // FREES 2 shell (F2-2): the space rail and the one top bar. Behind the
 // `frees.shell2` flag until F2-10; the dock below stays the body of each space.
-import { Button, Group, Menu, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { Button, Group, Menu, SegmentedControl, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import {
   IconBooks,
   IconChartLine,
@@ -63,7 +63,14 @@ export function SpaceRail({ space, onSpace, commands }: Readonly<{ space: string
   )
 }
 
-type SpaceBarProps = TopBarProps & { space: string; dirty: boolean }
+export type ModelMode = 'equations' | 'diagram' | 'split'
+type SpaceBarProps = TopBarProps & {
+  space: string
+  dirty: boolean
+  /** F2-3: the Model space's view, and how to change it. */
+  modelMode?: ModelMode
+  onModelMode?: (mode: ModelMode) => void
+}
 
 /** The top bar: project and save state, the space's menu, search, one status pill, Re-solve and Share. */
 export function SpaceBar(props: Readonly<SpaceBarProps>) {
@@ -99,6 +106,15 @@ export function SpaceBar(props: Readonly<SpaceBarProps>) {
               <CommandMenuItems cmds={commands} entries={current.menu} />
             </Menu.Dropdown>
           </Menu>
+        )}
+        {props.space === 'model' && props.modelMode && props.onModelMode && (
+          <SegmentedControl
+            size="xs"
+            aria-label="Model view"
+            value={props.modelMode}
+            onChange={(v) => props.onModelMode?.(v as ModelMode)}
+            data={[{ value: 'equations', label: 'Equations' }, { value: 'diagram', label: 'Diagram' }, { value: 'split', label: 'Side by side' }]}
+          />
         )}
       </Group>
 

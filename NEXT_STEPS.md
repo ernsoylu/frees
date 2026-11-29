@@ -59,11 +59,15 @@ The rest of that rule still binds: no new docking, chart or icon package; no com
      - The Functions menu's category browser is reached through Insert Function… only.
      - Phones keep `MobileLayout` until F2-9.
      - The e2e specs still drive the old chrome.
-3. **F2-3 Model space.**
-   - Equations, Diagram and Side by side.
-   - Inline value readouts on equation lines, and pinned results.
-   - The error hint with Apply fix, which shows the changed line first and offers Undo afterwards (critique P2).
-   - The inspector with Setup, Results and Ports tabs.
+3. **F2-3 Model space.** First cut on `f2-model`, behind the same flag.
+   - Done:
+     - The top bar's Equations | Diagram | Side by side switch. Side by side is the `modelSplit` perspective; the switch shows the focused one.
+     - Inline readouts. `editorReadouts.ts` gives each `name = …` line in the main body its solved value. Lines inside a block, a GUESS, an array element and a bare literal are left out. They are drawn by a CodeMirror widget field, and an edit clears them with the result.
+   - Open:
+     - Pinned results.
+     - The error hint with Apply fix: the changed line first, and Undo afterwards. It needs the engine to return a fix with the diagnostic, as an FX item.
+     - The inspector's Setup, Results and Ports tabs.
+     - Readouts in the display unit system: they are SI, like the Variable Explorer.
 4. **F2-4 Results space.** Pinned, Tables and Charts; the readout strip; the chart-setup sheet; the P-h / T-s / psychrometric switch.
 5. **F2-5 Explore space.**
    - Question cards: what if I vary an input, best design, fit data, how sure am I, which inputs matter, over time, tune a controller, digitise a chart.
