@@ -2259,7 +2259,17 @@ fn eval_call<'a>(function: &str, args: &'a [Expr], env: &'a Env<'a>) -> Result<f
         });
     };
 
-    let args = resolve_intrinsic_args(function, args)?;
+    // Only named arguments need reordering. Without one the order is already
+    // positional, so the call borrows its arguments: cloning them deep-copied
+    // every nested subtree on every evaluation (FX6: 60% of
+    // `ev-battery-cooling-pid`'s residual time).
+    let resolved;
+    let args: &[Expr] = if args.iter().any(|arg| named_arg(arg).is_some()) {
+        resolved = resolve_intrinsic_args(function, args)?;
+        &resolved
+    } else {
+        args
+    };
     if !intrinsic.arity.accepts(args.len()) {
         return Err(FreesError::evaluation(format!(
             "{function} expects {}, got {}",
@@ -2269,10 +2279,10 @@ fn eval_call<'a>(function: &str, args: &'a [Expr], env: &'a Env<'a>) -> Result<f
     }
 
     match intrinsic.body {
-        Body::Lazy(f) => f(function, &args, env),
+        Body::Lazy(f) => f(function, args, env),
         Body::Strict(f) => {
             let mut values = Vec::with_capacity(args.len());
-            for arg in &args {
+            for arg in args {
                 values.push(eval_in(arg, env)?);
             }
             f(function, &values)
