@@ -631,7 +631,7 @@ export function tablePill(
   return null
 }
 
-function StatusPill({ pill, hint }: Readonly<{ pill: PillContent | null; hint: string }>) {
+export function StatusPill({ pill, hint }: Readonly<{ pill: PillContent | null; hint: string }>) {
   if (!pill) {
     return (
       <Text size="xs" c="dimmed" visibleFrom="sm">
@@ -679,7 +679,7 @@ function StatusPill({ pill, hint }: Readonly<{ pill: PillContent | null; hint: s
 // both bottom action bars.
 // ---------------------------------------------------------------------------
 
-interface TopBarProps {
+export interface TopBarProps {
   isTable: boolean
   /** What Check and Solve act on: "Model" or "Table: ‹name›" (N2). */
   targetLabel?: string
@@ -731,7 +731,7 @@ function solveTooltipFor(canSolve: boolean, isTable: boolean, target: string): s
   return isTable ? `Solve every run of ${target} (F2)` : 'Solve the model (F2)'
 }
 
-function statusPillFor(props: Readonly<TopBarProps>) {
+export function statusPillFor(props: Readonly<TopBarProps>) {
   if (props.isTable) {
     return tablePill(props.tableResults, props.tableCheckResult, props.tableCheckMessage, props.tableStats)
   }

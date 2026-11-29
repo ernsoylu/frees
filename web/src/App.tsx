@@ -23,7 +23,7 @@ import {
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { Spotlight, SpotlightActionGroupData, spotlight } from '@mantine/spotlight'
-import { PLOT_TAB_MENU, commandForKey, commandHome, commandPaletteGroups, menuCommands, resolveCommands, type CommandId, type Commands } from './commands'
+import { PLOT_TAB_MENU, SHELL_SPACES, commandForKey, commandHome, commandPaletteGroups, menuCommands, resolveCommands, type CommandId, type Commands } from './commands'
 import {
   IconSitemap,
   IconHelp,
@@ -67,7 +67,7 @@ import { compareRuns, describeRun, DOCUMENT_INPUTS, EMPTY_SCENARIOS, runState, r
 import { playbackVariables, timeLabel, timelineOf, type Timeline } from './playback'
 import { getWorkerPoolConcurrency, wasmUnitConversions } from './wasm/engineClient'
 import { contextHandler, useContextVersion } from './contextActions'
-import { readRibbon, readRibbonDensity, writeRibbonDensity, type RibbonDensity } from './ribbonPrefs'
+import { readRibbon, readRibbonDensity, readShell2, writeRibbonDensity, type RibbonDensity } from './ribbonPrefs'
 import { StatusBar } from './StatusBar'
 const PreferencesModal = lazy(() => import('./PreferencesModal'))
 const AboutModal = lazy(() => import('./AboutModal'))
@@ -186,7 +186,8 @@ import {
   SharedLinkModal,
   TextPromptModal,
 } from './dialogs'
-import { Rail, TopBar, tablePill } from './WorkspaceChrome'
+import { Rail, TopBar, tablePill, type TopBarProps } from './WorkspaceChrome'
+import { SpaceBar, SpaceRail } from './Shell2'
 import type { WorkspaceDockHandle, OpenWindow } from './workspace/WorkspaceDock'
 import { windowActionReason, type WindowAction } from './workspace/windowActions'
 import { WindowListModal } from './WindowListModal'
@@ -887,6 +888,10 @@ export default function App() {
   const [showFunctionBrowser, setShowFunctionBrowser] = useState(false)
   // Phase O: the ribbon flag and its density are device preferences.
   const [ribbonOn, setRibbonOn] = useState(readRibbon)
+  // F2-2: the FREES 2 shell, and the space it shows. Each space keeps the dock as it was left.
+  const [shell2On, setShell2On] = useState(readShell2)
+  const [space, setSpace] = useState('model')
+  const spaceLayouts = useRef<Record<string, unknown>>({})
   const [ribbonDensity, setRibbonDensity] = useState<RibbonDensity>(() => readRibbonDensity())
   const ribbonLastOpenRef = useRef<RibbonDensity>('expanded')
   const changeRibbonDensity = (d: RibbonDensity) => {
@@ -3355,6 +3360,19 @@ export default function App() {
     dockRef.current?.applyPerspective(name)
     setLayoutName(label)
   }
+  // Leaving a space keeps its windows as they are; entering one restores it,
+  // or builds its perspective the first time. Closing a view never deletes data.
+  const enterSpace = (id: string) => {
+    const next = SHELL_SPACES.find((sp) => sp.id === id)
+    const dock = dockRef.current
+    if (!next?.perspective || !dock) return
+    if (id !== space) spaceLayouts.current[space] = dock.serialize()
+    const saved = id !== space ? spaceLayouts.current[id] : undefined
+    // A layout left in another project names windows this one cannot show; they are left out.
+    if (!saved || !dock.restore(saved, (w) => validWindowIdsRef.current.has(w)).ok) dock.applyPerspective(next.perspective)
+    setLayoutName(next.label)
+    setSpace(id)
+  }
   const form = layoutForm()
   const storeLayouts = (next: LayoutStore) => {
     setLayouts(next)
@@ -3498,10 +3516,10 @@ export default function App() {
 
   // Command palette (Ctrl/Cmd+K): the registry's commands, one "Solve Table"
   // per parametric table, the canvas commands, the guides and the functions.
-  const paletteGroups = commandPaletteGroups(commands, ribbonOn)
+  const paletteGroups = commandPaletteGroups(commands, ribbonOn && !shell2On)
   // Phase R: bring a command's ribbon tab forward and mark its control. It never runs it.
   const locateCommand = (id: CommandId) => {
-    const home = commandHome(id, ribbonOn)
+    const home = commandHome(id, ribbonOn && !shell2On, shell2On)
     setShowWhereIs(false)
     if (!home.tab) return
     if (ribbonDensity === 'collapsed') changeRibbonDensity(ribbonLastOpenRef.current)
@@ -4393,6 +4411,38 @@ export default function App() {
     </Flex>
   )
 
+  const topBarProps: TopBarProps = {
+    isTable: focusedParam !== null,
+    checking,
+    solving,
+    solveProgress,
+    solvable,
+    findAll,
+    complexMode,
+    checkResult,
+    result,
+    stopped,
+    tableChecking: checkingTableId === focusedParam?.id,
+    tableSolving: solvingTableId === focusedParam?.id,
+    tableCheckResult,
+    tableStats: focusedParam?.stats,
+    tableCheckMessage,
+    tableResults: focusedParam?.results ?? [],
+    onCheck: checkWithFallback,
+    onSolve: checkThenSolve,
+    onStop,
+    targetLabel: focusedParam ? `Table: ${focusedParam.name}` : 'Model',
+    runBusy: solving || checking || solvingTableId !== null || checkingTableId !== null,
+    onCheckTable: () => { void checkTarget() },
+    onSolveTable: () => { void solveTarget() },
+    onFindAllChange: changeFindAll,
+    onComplexModeChange: changeComplexMode,
+    projectName,
+    onRenameProject: handleRenameProject,
+    onInsertFunction: insertFunction,
+    commands,
+  }
+
   return (
     <>
       {EMBED.embed ? embedLayout : isMobile === undefined ? null : isMobile ? (
@@ -4420,86 +4470,66 @@ export default function App() {
         </Suspense>
       ) : (
         <Flex h="100vh" style={{ overflow: 'hidden' }}>
-      <Rail
-        active={activeTab}
-        openKinds={openKinds}
-        openIds={openIds}
-        plots={mergedPlots.map((p) => ({ id: p.id, name: p.name, tag: PLOT_KIND_LABEL[p.kind] }))}
-        plotCount={mergedPlots.length}
-        onOpenPlot={(id) => {
-          const p = mergedPlots.find((x) => x.id === id)
-          if (p) dockRef.current?.openInstance(`plot:${id}`, 'plot', p.name)
-        }}
-        workspaceTables={[
-          ...tables.map((t) => ({ id: t.id, name: t.name })),
-          // Declared STATE TABLE blocks appear as read-only entries that open
-          // the shared Fluid States window, tagged with their fluid.
-          ...declaredStateDefs.map((s) => ({
-            id: `state:${s.name}`,
-            name: s.name,
-            tag: s.fluid ?? 'States',
-          })),
-        ]}
-        tableCount={tables.length + declaredStateDefs.length}
-        onCloseWindows={(prefixes) => {
-          dockRef.current?.closeAll(openWindows.filter((w) => prefixes.some((p) => w.id.startsWith(p))).map((w) => w.id))
-        }}
-        onOpenTable={(id) => {
-          if (id.startsWith('state:')) {
-            const name = id.slice('state:'.length)
-            dockRef.current?.openInstance(id, 'states', name)
-            return
-          }
-          const t = tables.find((x) => x.id === id)
-          if (t) openTableWindow(t)
-        }}
-        onSelect={(kind) => dockRef.current?.open(kind)}
-        onClose={(kind) => dockRef.current?.close(kind)}
-        commands={commands}
-        onPreferences={() => setShowPreferences(true)}
-        onAbout={() => setShowAbout(true)}
-      />
+      {shell2On ? (
+        <SpaceRail space={space} onSpace={enterSpace} commands={commands} />
+      ) : (
+        <Rail
+          active={activeTab}
+          openKinds={openKinds}
+          openIds={openIds}
+          plots={mergedPlots.map((p) => ({ id: p.id, name: p.name, tag: PLOT_KIND_LABEL[p.kind] }))}
+          plotCount={mergedPlots.length}
+          onOpenPlot={(id) => {
+            const p = mergedPlots.find((x) => x.id === id)
+            if (p) dockRef.current?.openInstance(`plot:${id}`, 'plot', p.name)
+          }}
+          workspaceTables={[
+            ...tables.map((t) => ({ id: t.id, name: t.name })),
+            // Declared STATE TABLE blocks appear as read-only entries that open
+            // the shared Fluid States window, tagged with their fluid.
+            ...declaredStateDefs.map((s) => ({
+              id: `state:${s.name}`,
+              name: s.name,
+              tag: s.fluid ?? 'States',
+            })),
+          ]}
+          tableCount={tables.length + declaredStateDefs.length}
+          onCloseWindows={(prefixes) => {
+            dockRef.current?.closeAll(openWindows.filter((w) => prefixes.some((p) => w.id.startsWith(p))).map((w) => w.id))
+          }}
+          onOpenTable={(id) => {
+            if (id.startsWith('state:')) {
+              const name = id.slice('state:'.length)
+              dockRef.current?.openInstance(id, 'states', name)
+              return
+            }
+            const t = tables.find((x) => x.id === id)
+            if (t) openTableWindow(t)
+          }}
+          onSelect={(kind) => dockRef.current?.open(kind)}
+          onClose={(kind) => dockRef.current?.close(kind)}
+          commands={commands}
+          onPreferences={() => setShowPreferences(true)}
+          onAbout={() => setShowAbout(true)}
+        />
+      )}
 
       <Flex direction="column" flex={1} miw={0} p="sm" gap="sm">
-        <TopBar
-          isTable={focusedParam !== null}
-          checking={checking}
-          solving={solving}
-          solveProgress={solveProgress}
-          solvable={solvable}
-          findAll={findAll}
-          complexMode={complexMode}
-          checkResult={checkResult}
-          result={result}
-          stopped={stopped}
-          tableChecking={checkingTableId === focusedParam?.id}
-          tableSolving={solvingTableId === focusedParam?.id}
-          tableCheckResult={tableCheckResult}
-          tableStats={focusedParam?.stats}
-          tableCheckMessage={tableCheckMessage}
-          tableResults={focusedParam?.results ?? []}
-          onCheck={checkWithFallback}
-          onSolve={checkThenSolve}
-          onStop={onStop}
-          targetLabel={focusedParam ? `Table: ${focusedParam.name}` : 'Model'}
-          runBusy={solving || checking || solvingTableId !== null || checkingTableId !== null}
-          onCheckTable={() => { void checkTarget() }}
-          onSolveTable={() => { void solveTarget() }}
-          onFindAllChange={changeFindAll}
-          onComplexModeChange={changeComplexMode}
-          projectName={projectName}
-          onRenameProject={handleRenameProject}
-          onInsertFunction={insertFunction}
-          commands={commands}
-          ribbon={ribbonOn ? {
-            density: ribbonDensity,
-            onDensityChange: changeRibbonDensity,
-            context: fw?.kind === 'table' || fw?.kind === 'plot' || fw?.kind === 'schematic' || fw?.kind === 'digitizer' ? fw.kind : null,
-            contextNote: codeTable ? 'Defined in equations' : null,
-            tab: ribbonTab,
-            onTabChange: setRibbonTab,
-          } : undefined}
-        />
+        {shell2On ? (
+          <SpaceBar {...topBarProps} space={space} dirty={dirty} />
+        ) : (
+          <TopBar
+            {...topBarProps}
+            ribbon={ribbonOn ? {
+              density: ribbonDensity,
+              onDensityChange: changeRibbonDensity,
+              context: fw?.kind === 'table' || fw?.kind === 'plot' || fw?.kind === 'schematic' || fw?.kind === 'digitizer' ? fw.kind : null,
+              contextNote: codeTable ? 'Defined in equations' : null,
+              tab: ribbonTab,
+              onTabChange: setRibbonTab,
+            } : undefined}
+          />
+        )}
         <input
           ref={projectFileRef}
           type="file"
@@ -4543,7 +4573,7 @@ export default function App() {
             />
           </Suspense>
         </div>
-        {ribbonOn && (
+        {ribbonOn && !shell2On && (
           <StatusBar
             save={`${dirty ? 'Unsaved changes' : 'All changes saved'} · Save writes to ${saveWhere === 'file' ? `${projectName}.frees` : saveWhere === 'browser' ? 'this browser' : 'a new file'}`}
             solve={statusSolveText}
@@ -4829,6 +4859,8 @@ export default function App() {
           onClose={() => setShowPreferences(false)}
           ribbon={ribbonOn}
           onRibbonChange={setRibbonOn}
+          shell2={shell2On}
+          onShell2Change={setShell2On}
         />
       )}
 

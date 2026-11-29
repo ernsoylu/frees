@@ -141,7 +141,7 @@ export type OpenWindow = DockWindow
 
 /** Named layout presets ("perspectives") a user can jump between without
  *  hand-rearranging panels after an accidental close/drag. */
-export type LayoutPerspective = 'default' | 'results' | 'split'
+export type LayoutPerspective = 'default' | 'results' | 'split' | 'model' | 'outputs' | 'live'
 
 // Each perspective is groups of tabbed center panels laid out left→right, plus
 // whether the right edge group (Variable Explorer / Inspector) starts expanded.
@@ -153,6 +153,12 @@ const PERSPECTIVES: Record<Exclude<LayoutPerspective, 'default'>, { center: stri
   results: { center: [['equations'], ['plots', 'states']], expandEdge: true },
   // A clean 50/50 Editor | Plots split; the edge group stays collapsed.
   split: { center: [['equations'], ['plots']], expandEdge: false },
+  // The FREES 2 spaces (F2-2). Model: the equations and the drawing as tabs.
+  model: { center: [['equations', 'schematic']], expandEdge: false },
+  // Results: the plots and fluid states, with the Variable Explorer open.
+  outputs: { center: [['plots', 'states']], expandEdge: true },
+  // Live: the editor, with the Variable Explorer (which holds the live bar) open.
+  live: { center: [['equations']], expandEdge: true },
 }
 
 export interface WorkspaceDockHandle {

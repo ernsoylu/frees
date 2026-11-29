@@ -10,6 +10,8 @@ import {
   MENU_SURFACES,
   MOBILE_MENU,
   RIBBON_TABS,
+  SHELL_SPACES,
+  SHELL_TOP_BAR,
   PLOT_TAB_MENU,
   TABLE_ROW_MENU,
   TAB_MENU,
@@ -197,5 +199,28 @@ describe('list context menus (Phase Q)', () => {
     // A contextual tab is named, but not offered: it shows only with its window.
     const ctx = (Object.keys(COMMAND_SPECS) as CommandId[]).find((id) => !RIBBON_TABS.some((t) => t.groups.some((g) => g.items.includes(id))) && ribbonLocation(id))
     if (ctx) expect(commandHome(ctx, true)).toMatchObject({ tab: null, path: expect.stringContaining('with its window focused') })
+  })
+})
+
+describe('FREES 2 shell (F2-2)', () => {
+  it('reaches every command the old chrome reaches, from a space, the project menu or the top bar', () => {
+    const shell = new Set<unknown>([...SHELL_SPACES.flatMap((sp) => sp.menu), ...FILE_MENU, ...SHELL_TOP_BAR])
+    const old = [
+      ...RIBBON_TABS.flatMap((t) => t.groups.flatMap((g) => g.items)),
+      ...Object.entries(MENU_SURFACES).filter(([k]) => !k.startsWith('Shell')).flatMap(([, v]) => v),
+    ].filter((e): e is CommandId => typeof e === 'string' && e !== '-')
+    // The ribbon's own collapse has no ribbon to act on; window commands stay on every tab's menu.
+    const tabMenu = new Set(TAB_MENU.flatMap((e) => (e === '-' ? [] : [e[0]])))
+    for (const id of old) {
+      if (id === 'view.ribbon') continue
+      expect(shell.has(id) || tabMenu.has(id) || id === 'window.list', id).toBe(true)
+    }
+  })
+
+  it('says where a command lives under the new shell', () => {
+    expect(commandHome('tool.minMax', false, true).path).toBe('Rail ▸ Explore')
+    expect(commandHome('view.schematic', false, true).path).toBe('Top bar ▸ Model menu')
+    expect(commandHome('file.save', false, true).path).toBe('Top bar ▸ project menu · Ctrl+S')
+    expect(commandHome('run.solve', false, true).path).toBe('Top bar · F2')
   })
 })

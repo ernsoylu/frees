@@ -62,3 +62,70 @@ body,
   outline-offset: 1px;
   border-radius: var(--mantine-radius-sm);
 }
+
+/* FREES 2 shell (F2-2): the space rail and the top bar's search field. */
+.f2-rail {
+  width: 76px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--f2-space-2) var(--f2-space-2) var(--f2-space-3);
+  background: var(--f2-bg-surface);
+  border-right: 1px solid var(--f2-border);
+  overflow-y: auto;
+}
+.f2-rail > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--f2-space-1);
+}
+.f2-rail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--f2-space-2) 0 6px;
+  border-radius: var(--f2-radius-md);
+  color: var(--f2-text-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+}
+.f2-rail-item:hover {
+  background: var(--f2-bg-hover);
+  color: var(--f2-text);
+}
+.f2-rail-item[data-active] {
+  background: var(--f2-accent-subtle);
+  color: var(--f2-accent);
+}
+.f2-rail-item:focus-visible,
+.f2-search:focus-visible {
+  outline: 2px solid var(--f2-focus);
+  outline-offset: 1px;
+}
+.f2-search {
+  display: flex;
+  align-items: center;
+  gap: var(--f2-space-2);
+  flex: 0 1 320px;
+  min-width: 200px;
+  height: 30px;
+  padding: 0 var(--f2-space-2) 0 var(--f2-space-3);
+  border: 1px solid var(--f2-border);
+  border-radius: var(--f2-radius-sm);
+  background: var(--f2-bg-surface);
+  color: var(--f2-text-muted);
+  font-size: 13px;
+}
+.f2-search > span {
+  flex: 1;
+}
+.f2-search > kbd {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 11px;
+  padding: 0 4px;
+  border: 1px solid var(--f2-border);
+  border-radius: 4px;
+}
