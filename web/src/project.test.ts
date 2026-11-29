@@ -24,6 +24,7 @@ import {
 } from './project'
 import { DEFAULT_DRAFT } from './VariableInfoModal'
 import { EMPTY_PRESENTATION, type SchematicPresentation } from './schematic/presentation'
+import type { Baseline } from './runs'
 
 // A real Phase-2 analyzer session, in the shape the removed feature wrote it.
 const analyzer: AnalyzerSpec = {
@@ -61,7 +62,7 @@ beforeEach(() => localStorage.clear())
 describe('project v2 analyzers slice (inert since D11)', () => {
   it('buildProject carries the analyzers slice at the current version', () => {
     const p = buildProject(slices)
-    expect(p.version).toBe(7)
+    expect(p.version).toBe(8)
     expect(p.analyzers).toEqual([analyzer])
   })
 
@@ -82,7 +83,7 @@ describe('project v2 analyzers slice (inert since D11)', () => {
     const v1 = { ...buildProject({ ...slices, analyzers: [] }), version: 1 } as Record<string, unknown>
     delete v1.analyzers
     const p = await readProjectFile(asFile(v1))
-    expect(p.version).toBe(7)
+    expect(p.version).toBe(8)
     expect(p.analyzers).toEqual([])
   })
 
@@ -115,7 +116,7 @@ describe('project v4 schematic presentation', () => {
   it('carries v3 offsets over for migration against the legacy layout', async () => {
     const v3 = { ...buildProject(slices), version: 3, schematic: { bcp: { dx: 60, dy: 240 } } }
     const p = await readProjectFile(asFile(v3))
-    expect(p.version).toBe(7)
+    expect(p.version).toBe(8)
     expect(p.schematic).toEqual({ ...EMPTY_PRESENTATION, legacyOffsets: { bcp: { dx: 60, dy: 240 } } })
   })
 
@@ -170,6 +171,38 @@ describe('project v4 schematic presentation', () => {
       const p = await readProjectFile(asFile({ ...buildProject(slices), schematic: bad }))
       expect(p.schematic).toEqual(EMPTY_PRESENTATION)
     }
+  })
+})
+
+describe('project v8 baseline', () => {
+  const baseline: Baseline = {
+    run: { revision: 4, scenario: 'Hot day', sample: 'steady', status: 'solved' },
+    variables: [
+      { name: 'T_out', value: 305.2, units: 'K' },
+      { name: 'Q', value: 1200, units: 'W', uncertainty: 15 },
+    ],
+  }
+
+  it('round-trips through the autosave and a saved file', async () => {
+    saveProjectLocal(buildProject({ ...slices, baseline }))
+    expect(loadProjectLocal()?.baseline).toEqual(baseline)
+    const p = await readProjectFile(asFile(buildProject({ ...slices, baseline })))
+    expect(p.baseline).toEqual(baseline)
+  })
+
+  it('opens a v7 file with no baseline', async () => {
+    const p = await readProjectFile(asFile({ ...buildProject(slices), version: 7 }))
+    expect(p.baseline).toBeNull()
+  })
+
+  it('drops a baseline whose run is not a run, and a variable that is not a value', async () => {
+    const bad = await readProjectFile(asFile(buildProject({ ...slices, baseline: { run: { status: 'maybe' }, variables: [] } as never })))
+    expect(bad.baseline).toBeNull()
+    const partial = await readProjectFile(asFile(buildProject({
+      ...slices,
+      baseline: { ...baseline, variables: [...baseline.variables, { name: 'x', value: 'NaN', units: '' }] } as never,
+    })))
+    expect(partial.baseline).toEqual(baseline)
   })
 })
 

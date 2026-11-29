@@ -126,6 +126,31 @@ export interface Baseline {
   variables: VariableResult[]
 }
 
+const RUN_STATUSES: readonly RunStatus[] = ['solved', 'solved with warnings', 'did not converge', 'engine failed']
+
+/** A baseline read back from a project file or storage, or null when its run
+ *  identity is not one; a malformed variable is dropped and counted. */
+export function sanitizeBaseline(raw: unknown): { baseline: Baseline | null; repaired: number } {
+  const r = record(raw)
+  const run = record(r?.run)
+  if (!r || !run || typeof run.revision !== 'number' || !Number.isFinite(run.revision)
+    || typeof run.scenario !== 'string' || typeof run.sample !== 'string'
+    || !RUN_STATUSES.includes(run.status as RunStatus)) return { baseline: null, repaired: raw == null ? 0 : 1 }
+  let repaired = 0
+  const variables: VariableResult[] = []
+  for (const v of Array.isArray(r.variables) ? r.variables : []) {
+    const x = record(v)
+    const uncertainty = x?.uncertainty
+    if (x && typeof x.name === 'string' && x.name.length > 0 && x.name.length <= 200
+      && typeof x.value === 'number' && Number.isFinite(x.value) && typeof x.units === 'string' && x.units.length <= 64
+      && (uncertainty == null || (typeof uncertainty === 'number' && Number.isFinite(uncertainty)))) {
+      variables.push({ name: x.name, value: x.value, units: x.units, ...(uncertainty == null ? {} : { uncertainty }) })
+    } else repaired++
+  }
+  const identity: RunIdentity = { revision: run.revision, scenario: run.scenario, sample: run.sample, status: run.status as RunStatus }
+  return { baseline: { run: identity, variables }, repaired }
+}
+
 export interface Comparison {
   name: string
   /** The current value's unit; the baseline is shown converted into it. */

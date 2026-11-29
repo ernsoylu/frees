@@ -15,7 +15,7 @@ import { DEFAULT_DRAFT, type VariableDraft } from './VariableInfoModal'
 import type { TableSpec } from './tables'
 import type { PlotSpec } from './plots/types'
 import type { PinnedSlider } from './sliders'
-import { sanitizeScenarios, type ScenarioState } from './runs'
+import { sanitizeBaseline, sanitizeScenarios, type Baseline, type ScenarioState } from './runs'
 import { fromV3, sanitizePresentation, type SchematicPresentation } from './schematic/presentation'
 
 // v2 (Data Analyzer Phase 2): + `analyzers` slice — layout, signal
@@ -38,7 +38,9 @@ import { fromV3, sanitizePresentation, type SchematicPresentation } from './sche
 // anchors. Additive: a v5 file opens with the type's own symbols.
 // v7: + RUN-07 scenarios: named sets of input values and the active one.
 // Additive: a v6 file opens with no scenarios, solving the document's inputs.
-const PROJECT_VERSION = 7
+// v8: + the pinned baseline run the Runs view compares against. Additive: a
+// v7 file opens with no baseline, as every session used to.
+const PROJECT_VERSION = 8
 const PROJECT_KEY = 'frees.project'
 
 /**
@@ -111,6 +113,8 @@ export interface ProjectSlices {
   sliders?: PinnedSlider[]
   /** RUN-07: named input scenarios and the active one. */
   scenarios?: ScenarioState
+  /** The pinned run the Runs view compares against, or null. */
+  baseline?: Baseline | null
   /** How the schematic is presented: where the user put blocks, locks,
    *  areas and view settings. The network itself is always derived from the
    *  document. */
@@ -217,6 +221,7 @@ function sanitizeProject(project: FreesProject): FreesProject | null {
     sliders: Array.isArray(project.sliders) ? plainJson(project.sliders) : [],
     // Scenario inputs become engine source lines: validated, not just cloned.
     scenarios: sanitizeScenarios(project.scenarios).state,
+    baseline: sanitizeBaseline(project.baseline).baseline,
     schematic: sanitizePresentation(project.schematic).presentation,
     digitizer: plainJson(project.digitizer),
     dockLayout: plainJson(project.dockLayout),
@@ -277,6 +282,7 @@ function migrate(p: FreesProject): FreesProject {
     analyzers: p.analyzers ?? [],
     sliders: p.sliders ?? [],
     scenarios: sanitizeScenarios(p.scenarios).state,
+    baseline: sanitizeBaseline(p.baseline).baseline,
     schematic: schematic.presentation,
     ...(schematic.repaired > 0 ? { schematicRepaired: schematic.repaired } : {}),
     digitizer: p.digitizer ?? null,
