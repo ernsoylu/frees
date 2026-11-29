@@ -326,6 +326,24 @@ fn real_fluid_calls_at_every_corner_of_the_phase_envelope_are_answered_or_refuse
     all_survive(&corpus);
 }
 
+/// A Newton trial point on the solid side of the triple point is a region the
+/// next step leaves, not a broken call. Water vapour at 500 Pa (below its
+/// 611.655 Pa triple point): from `T = 600 K`, the first step on `s(T)` lands
+/// near 203 K, under `Ttriple`. rustprop refuses that `(T,P)` state as
+/// `NotImplemented`, which used to stop the solve as a solver error.
+#[test]
+fn a_trial_point_below_the_triple_point_is_stepped_back_from() {
+    let doc = "s_target = Entropy(Water, T=300 [K], P=500 [Pa])\n\
+               s_target = Entropy(Water, T=T, P=500 [Pa])\n\
+               GUESS T = 600\n";
+    let s = solve(doc, &settings()).expect("solves");
+    assert!(
+        (s.values["t"] - 300.0).abs() < 1e-6,
+        "T = {}",
+        s.values["t"]
+    );
+}
+
 /// The two documented non-uniquenesses of a `(P,h)` table inverse must be
 /// refused, not resolved by an arbitrary pick.
 ///

@@ -34,6 +34,12 @@ pub struct RustpropBackend;
 /// message instead of being folded into `NaN` residuals and reported as a
 /// Newton stall. The phrases are upstream's verbatim `what()` text, which
 /// rustprop's error-parity suites pin.
+///
+/// One `NotImplemented` is a region, not a path: HEOS's `(T,P)` phase
+/// determination refuses "p below ptriple when T is less than Tmin", a state
+/// on the solid side of the triple point exactly as its "T below Tmelt(p)"
+/// sibling is (upstream raises that one as a value error). A Newton trial
+/// point can land there and the next step leave it, so it is a property error.
 fn call_err(e: rustprop::Error, fluid: &str, call: impl FnOnce() -> String) -> FreesError {
     let message = e.message();
     if message.contains("was not found in string_to_index_map") {
@@ -42,7 +48,8 @@ fn call_err(e: rustprop::Error, fluid: &str, call: impl FnOnce() -> String) -> F
             call()
         ));
     }
-    let structural = matches!(e, rustprop::Error::NotImplemented(_))
+    let region = message.contains("below ptriple") && message.contains("less than Tmin");
+    let structural = (matches!(e, rustprop::Error::NotImplemented(_)) && !region)
         || [
             "Output string is invalid",
             "Input pair variable is invalid",
