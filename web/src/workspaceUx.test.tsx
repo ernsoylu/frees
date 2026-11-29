@@ -179,3 +179,13 @@ it('FREES 2 top bar: one Solve that becomes Re-solve, Stop with the progress whi
   view.rerender(shell(<SpaceBar {...base} solving runBusy solveProgress={0.42} />))
   expect(screen.getByRole('button', { name: 'Stop · 42%' })).toBeInTheDocument()
 })
+
+it('FREES 2 Model space: the view switch shows only in Model and reports the choice (F2-3)', () => {
+  const onModelMode = vi.fn()
+  const base = { ...topBarProps(), dirty: false, modelMode: 'equations' as const, onModelMode }
+  const view = render(shell(<SpaceBar {...base} space="model" />))
+  fireEvent.click(screen.getByText('Side by side'))
+  expect(onModelMode).toHaveBeenCalledWith('split')
+  view.rerender(shell(<SpaceBar {...base} space="results" />))
+  expect(screen.queryByText('Side by side')).not.toBeInTheDocument()
+})

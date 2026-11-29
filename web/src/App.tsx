@@ -187,7 +187,8 @@ import {
   TextPromptModal,
 } from './dialogs'
 import { Rail, TopBar, tablePill, type TopBarProps } from './WorkspaceChrome'
-import { SpaceBar, SpaceRail } from './Shell2'
+import { SpaceBar, SpaceRail, type ModelMode } from './Shell2'
+import { lineReadouts } from './editorReadouts'
 import type { WorkspaceDockHandle, OpenWindow } from './workspace/WorkspaceDock'
 import { windowActionReason, type WindowAction } from './workspace/windowActions'
 import { WindowListModal } from './WindowListModal'
@@ -892,6 +893,9 @@ export default function App() {
   const [shell2On, setShell2On] = useState(readShell2)
   const [space, setSpace] = useState('model')
   const spaceLayouts = useRef<Record<string, unknown>>({})
+  const [modelSplit, setModelSplit] = useState(false)
+  // F2-3: solved values on the equation lines. An edit clears `result`, so they never outlive the text they belong to.
+  const editorReadouts = useMemo(() => (shell2On && result?.success ? lineReadouts(textRef.current, result.variables) : null), [shell2On, result])
   const [ribbonDensity, setRibbonDensity] = useState<RibbonDensity>(() => readRibbonDensity())
   const ribbonLastOpenRef = useRef<RibbonDensity>('expanded')
   const changeRibbonDensity = (d: RibbonDensity) => {
@@ -3373,6 +3377,19 @@ export default function App() {
     setLayoutName(next.label)
     setSpace(id)
   }
+  // F2-3: the Model space's switch. Equations and Diagram are tabs of one
+  // group; Side by side puts them in two. The switch shows the focused one.
+  const modelMode: ModelMode = modelSplit ? 'split' : activeTab === 'schematic' ? 'diagram' : 'equations'
+  const changeModelMode = (mode: ModelMode) => {
+    const dock = dockRef.current
+    if (!dock) return
+    if (mode === 'split') dock.applyPerspective('modelSplit')
+    else {
+      if (modelSplit) dock.applyPerspective('model')
+      dock.open(mode === 'diagram' ? 'schematic' : 'equations')
+    }
+    setModelSplit(mode === 'split')
+  }
   const form = layoutForm()
   const storeLayouts = (next: LayoutStore) => {
     setLayouts(next)
@@ -3882,6 +3899,7 @@ export default function App() {
               errorLine={errorLine}
               errorMessage={result?.error ?? checkResult?.message ?? null}
               errorList={checkResult?.errors ?? null}
+              readouts={editorReadouts}
               placeholder={'Enter equations and notes, e.g.\n{ Rankine Cycle }\nT1 = 100 [C]\nP1 = 250 [kPa]'}
             />
           </Suspense>
@@ -4516,7 +4534,7 @@ export default function App() {
 
       <Flex direction="column" flex={1} miw={0} p="sm" gap="sm">
         {shell2On ? (
-          <SpaceBar {...topBarProps} space={space} dirty={dirty} />
+          <SpaceBar {...topBarProps} space={space} dirty={dirty} modelMode={modelMode} onModelMode={changeModelMode} />
         ) : (
           <TopBar
             {...topBarProps}

@@ -345,6 +345,8 @@ Turn on **Preferences → FREES 2 workspace (preview)** to try the new layout. T
 - **Model**, **Results** and **Live** each arrange the windows for one job: the Editor and the Schematic; the plots and fluid states with the Variable Explorer; the Editor with the Variable Explorer and its live bar. Leaving a space keeps its windows as you left them, and coming back restores them. Closing a window never deletes its data.
 - **Home**, **Explore** and **Library** open a menu: starting or opening a project; the analysis tools and a new parametric table; your browser projects, examples, the documentation and **Where Is a Command?…**. **Settings** holds Preferences, Stop Criteria, the theme, window layouts and About.
 
+In **Model**, the top bar's switch shows **Equations**, **Diagram** or both **Side by side**. After a solve, each line that computes a variable (`name = …`, outside a block, not a bare number) shows its value at the end of the line, in SI like the Variable Explorer; the next edit clears them until you solve again.
+
 The top bar keeps one of everything: the project name (its menu has Rename and every File command) and whether it is saved, the current space's menu, **Search or run a command** (`Ctrl + K`), the status pill, **Check**, **Solve** (it reads **Re-solve** once there is a result, and turns into **Stop** with the progress while a job runs) and **Share**. Every command keeps its key and stays in the palette, and **Where Is a Command?…** names its place in the new layout.
 
 [Related: gs-units-check, variables, repl]

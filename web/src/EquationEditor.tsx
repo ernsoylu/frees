@@ -2,7 +2,7 @@ import { helpUrl } from './helpUrl'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useComputedColorScheme } from '@mantine/core'
 import CodeMirror, { ReactCodeMirrorRef } from '@uiw/react-codemirror'
-import { Decoration, DecorationSet, EditorView, keymap, showTooltip, Tooltip, ViewUpdate } from '@codemirror/view'
+import { Decoration, DecorationSet, EditorView, keymap, showTooltip, Tooltip, ViewUpdate, WidgetType } from '@codemirror/view'
 import { Diagnostic, lintGutter, setDiagnostics } from '@codemirror/lint'
 import { REFERENCE_SLUGS } from './docsTopics'
 import { Extension, StateEffect, StateField, Transaction } from '@codemirror/state'
@@ -345,6 +345,13 @@ function makeFreesTheme(dark: boolean) {
         maxWidth: '460px',
         whiteSpace: 'normal',
       },
+      // F2-3: a solved value at the end of its equation line.
+      '.cm-readout': {
+        marginLeft: '2ch',
+        color: 'var(--f2-text-muted, var(--mantine-color-dimmed))',
+        fontSize: '0.9em',
+        userSelect: 'none',
+      },
       '&.cm-focused': { outline: 'none' },
     },
     { dark },
@@ -410,6 +417,39 @@ function applyErrorMarks(view: EditorView, errorList: readonly EditorSyntaxError
   view.dispatch(setDiagnostics(view.state, diagnostics))
 }
 
+// F2-3: the solved value of each `name = …` line, drawn after its text. The
+// parent pushes them when a solve lands; any edit clears them, so a value on
+// screen always belongs to the text as it was solved.
+class ReadoutWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super()
+  }
+  eq(other: ReadoutWidget) {
+    return other.text === this.text
+  }
+  toDOM() {
+    const el = document.createElement('span')
+    el.className = 'cm-readout'
+    el.textContent = `= ${this.text}`
+    el.setAttribute('aria-label', `solved value ${this.text}`)
+    return el
+  }
+}
+const setReadouts = StateEffect.define<ReadonlyMap<number, string> | null>()
+const readoutField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, tr) {
+    if (tr.docChanged) value = Decoration.none
+    for (const effect of tr.effects) {
+      if (!effect.is(setReadouts)) continue
+      const lines = [...(effect.value ?? [])].filter(([n]) => n >= 1 && n <= tr.state.doc.lines).sort((a, b) => a[0] - b[0])
+      value = Decoration.set(lines.map(([n, text]) => Decoration.widget({ widget: new ReadoutWidget(text), side: 1 }).range(tr.state.doc.line(n).to)))
+    }
+    return value
+  },
+  provide: (field) => EditorView.decorations.from(field),
+})
+
 function makeCompletionSource(
   namesRef: React.MutableRefObject<{ functions: string[]; variables: string[] }>,
 ) {
@@ -463,6 +503,8 @@ interface Props {
   placeholder?: string
   /** The caret moved to this offset (UTF-16), by the user or an edit. */
   onCursor?: (at: number) => void
+  /** F2-3: line number → solved value, for the text as solved; a new map redraws them. */
+  readouts?: ReadonlyMap<number, string> | null
 }
 
 // F1 = contextual help: open the reference page for the documented symbol
@@ -491,7 +533,7 @@ const f1ContextualHelp = keymap.of([
 ])
 
 function EquationEditorInner(
-  { initialDoc, onChange, variables, errorLine, errorMessage, errorList, placeholder, onCursor }: Readonly<Props>,
+  { initialDoc, onChange, variables, errorLine, errorMessage, errorList, placeholder, onCursor, readouts }: Readonly<Props>,
   ref: React.Ref<EquationEditorHandle>,
 ) {
   const cmRef = useRef<ReactCodeMirrorRef>(null)
@@ -537,6 +579,7 @@ function EquationEditorInner(
       syntaxHighlighting(isDark ? freesHighlightDark : freesHighlightLight),
       makeFreesTheme(isDark),
       errorLineField,
+      readoutField,
       signatureField,
       lintGutter(),
       f1ContextualHelp,
@@ -550,6 +593,10 @@ function EquationEditorInner(
     const view = viewRef.current
     if (view) applyErrorMarks(view, errorList, errorLine, errorMessage)
   }, [errorLine, errorMessage, errorList])
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: setReadouts.of(readouts ?? null) })
+  }, [readouts])
 
   useImperativeHandle(
     ref,
@@ -643,6 +690,7 @@ function EquationEditorInner(
       onCreateEditor={(view) => {
         viewRef.current = view
         applyErrorMarks(view, errorList, errorLine, errorMessage)
+        if (readouts) view.dispatch({ effects: setReadouts.of(readouts) })
       }}
     />
   )
