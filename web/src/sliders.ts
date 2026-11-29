@@ -129,3 +129,47 @@ export function parseSliderBounds(minText: string, maxText: string): { min: numb
 export function withSliderBounds(pin: PinnedSlider, min: number, max: number): PinnedSlider {
   return { ...pin, min, max, value: Math.min(max, Math.max(min, pin.value)) }
 }
+
+// M1: a lab or shared experiment's timeline moves the pinned sliders.
+
+/** The value a timeline line sets, in the unit it is written in. */
+export interface TimelineValue {
+  value: number
+  units: string
+}
+
+/** The newest value each `name = value [unit]` line of a timeline chunk sets, by lower-case name. */
+export function timelineValues(lines: readonly string[]): Map<string, TimelineValue> {
+  const out = new Map<string, TimelineValue>()
+  for (const line of lines) {
+    const m = /^\s*([A-Za-z_][\w.]*)\s*=\s*([-+0-9.eE]+)\s*(?:\[([^\]]*)\])?\s*$/.exec(line)
+    if (m) out.set(m[1].toLowerCase(), { value: Number(m[2]), units: (m[3] ?? '').trim() })
+  }
+  return out
+}
+
+/** `convert(from, to)`: the affine map, `null` when there is none, `undefined` while it is not known yet. */
+export type TimelineConvert = (from: string, to: string) => { scale: number; shift: number } | null | undefined
+
+/**
+ * The sliders a timeline chunk moves. Each takes its name's newest value,
+ * converted into the slider's own unit; a pair with no conversion leaves the
+ * slider where it is. A pair not known yet also leaves it, and is named in
+ * `missing` (`from\u0000to`) so the caller can look it up and apply again.
+ */
+export function followTimeline<S extends { name: string; units: string; value: number }>(
+  sliders: readonly S[],
+  values: ReadonlyMap<string, TimelineValue>,
+  convert: TimelineConvert,
+): { sliders: S[]; missing: string[] } {
+  const missing = new Set<string>()
+  const moved = sliders.map((s) => {
+    const hit = values.get(s.name.toLowerCase())
+    if (!hit) return s
+    if (hit.units === s.units) return { ...s, value: hit.value }
+    const k = convert(hit.units, s.units)
+    if (k === undefined) missing.add(`${hit.units}\u0000${s.units}`)
+    return k ? { ...s, value: hit.value * k.scale + k.shift } : s
+  })
+  return { sliders: moved, missing: [...missing] }
+}

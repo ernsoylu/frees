@@ -61,7 +61,7 @@ import { canvasInputLine, liftCanvasInputs, type CanvasInput } from './liveCanva
 import type { LiveStore } from './liveStore'
 import type { LiveTable } from './wasm/liveClient'
 import type { LiveControl } from './schematic/LiveControls'
-import { findPin, pinnableParameters, sliderOverrideEquation, sliderRange, withSliderBounds, type PinnedSlider } from './sliders'
+import { findPin, followTimeline as followTimelineValues, pinnableParameters, sliderOverrideEquation, sliderRange, timelineValues, withSliderBounds, type PinnedSlider, type TimelineValue } from './sliders'
 import type { SeriesId } from './preferredValues'
 import { compareRuns, describeRun, DOCUMENT_INPUTS, EMPTY_SCENARIOS, runState, runStatus, sampleOf, scenarioOverrides, type Baseline, type ScenarioState } from './runs'
 import { playbackVariables, timeLabel, timelineOf, type Timeline } from './playback'
@@ -332,6 +332,13 @@ function mergeInferredUnits(
 function replOverrideEquation(v: VariableResult): string {
   const unit = v.units && v.units !== '-' ? ` [${v.units}]` : ''
   return `${v.name} = ${v.value}${unit}`
+}
+
+/** A `from\u0000to` unit pair's affine conversion from the engine, or null when there is none. */
+async function unitConversion(key: string) {
+  const [from, to] = key.split('\u0000')
+  const u = await wasmUnitConversions(from, [to]).then((r) => r.units[0], () => undefined)
+  return [key, u && !u.error && u.scale !== undefined ? { scale: u.scale, shift: u.shift ?? 0 } : null] as const
 }
 
 /**
@@ -638,6 +645,11 @@ export default function App() {
   const [scenarioStale, setScenarioStale] = useState(false)
   const [baseline, setBaseline] = useState<Baseline | null>(() => boot?.baseline ?? null)
   const [conversions, setConversions] = useState<Record<string, { scale: number; shift: number } | null>>({})
+  // The same cache, read where a callback outlives the render (a live run's timeline).
+  const conversionsRef = useRef(conversions)
+  useEffect(() => { conversionsRef.current = conversions }, [conversions])
+  // M1: the newest value a timeline set per name, for re-applying once a unit conversion is known.
+  const timelineLatestRef = useRef(new Map<string, TimelineValue>())
   // RUN-05: playback of the current dynamic run's recorded samples; reset by every new result.
   const [playback, setPlayback] = useState<{ of: SolveResponse | null; table: string | null; index: number | null; playing: boolean }>({ of: null, table: null, index: null, playing: false })
   const [playSpeed, setPlaySpeed] = useState(1)
@@ -2034,19 +2046,32 @@ export default function App() {
     }
   }
 
-  /** M1: the sliders follow the lines a lab's timeline applied, where their units match. */
+  /** M1: the sliders follow the lines a lab's timeline applied, converted into each slider's unit. */
   function followTimeline(lines: string[]) {
-    const parsed = lines.flatMap((line) => {
-      const m = /^\s*([A-Za-z_][\w.]*)\s*=\s*([-+0-9.eE]+)\s*(?:\[([^\]]*)\])?\s*$/.exec(line)
-      return m ? [{ name: m[1].toLowerCase(), value: Number(m[2]), units: (m[3] ?? '').trim() }] : []
-    })
-    for (const p of parsed) liveAppliedRef.current.set(p.name, p.value)
     // The chunk may carry several changes to one name; the last one applied is current.
-    const latest = new Map(parsed.map((p) => [p.name, p]))
-    setPinnedSliders((prev) => prev.map((s) => {
-      const hit = latest.get(s.name.toLowerCase())
-      return hit && hit.units === s.units ? { ...s, value: hit.value } : s
-    }))
+    const values = timelineValues(lines)
+    for (const [name, v] of values) {
+      liveAppliedRef.current.set(name, v.value)
+      timelineLatestRef.current.set(name, v)
+    }
+    applyTimeline(values)
+  }
+
+  function applyTimeline(values: ReadonlyMap<string, TimelineValue>) {
+    const convert = (from: string, to: string) => conversionsRef.current[`${from}\u0000${to}`]
+    setPinnedSliders((prev) => followTimelineValues(prev, values, convert).sliders)
+    const { missing } = followTimelineValues(pinnedSliders, values, convert)
+    if (missing.length === 0) return
+    // Looked up once, then the newest value for these names is applied again,
+    // so a later chunk that landed meanwhile is not overwritten.
+    void Promise.all(missing.map(unitConversion)).then((found) => {
+      conversionsRef.current = { ...conversionsRef.current, ...Object.fromEntries(found) }
+      setConversions((c) => ({ ...c, ...Object.fromEntries(found) }))
+      applyTimeline(new Map([...values.keys()].flatMap((n) => {
+        const v = timelineLatestRef.current.get(n)
+        return v ? [[n, v] as const] : []
+      })))
+    })
   }
 
   /** I2: the lesson's Reset — its baseline sliders, solved again. */
@@ -3026,11 +3051,7 @@ export default function App() {
   useEffect(() => {
     const missing = unitPairs.filter((k) => !(k in conversions))
     if (missing.length === 0) return
-    void Promise.all(missing.map(async (k) => {
-      const [from, to] = k.split('\u0000')
-      const u = await wasmUnitConversions(from, [to]).then((r) => r.units[0], () => undefined)
-      return [k, u && !u.error && u.scale !== undefined ? { scale: u.scale, shift: u.shift ?? 0 } : null] as const
-    })).then((found) => setConversions((c) => ({ ...c, ...Object.fromEntries(found) })))
+    void Promise.all(missing.map(unitConversion)).then((found) => setConversions((c) => ({ ...c, ...Object.fromEntries(found) })))
   }, [unitPairs, conversions])
   const comparison = baseline && currentRun
     ? compareRuns(baseline, { run: currentRun, variables: comparedVariables }, (from, to) => conversions[`${from}\u0000${to}`] ?? null)

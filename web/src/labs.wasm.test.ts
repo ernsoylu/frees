@@ -8,11 +8,34 @@ import { describe, expect, it } from 'vitest'
 import { EXAMPLES } from './examples'
 import { gradeLab, labRequest, measure, runLab, type LabDriver, type LabRun } from './labs'
 import { LESSONS } from './lessons'
-import { sliderOverrideEquation } from './sliders'
+import { followTimeline, sliderOverrideEquation, timelineValues } from './sliders'
 import type { LiveChunk, LiveOpenResult } from './wasm/liveClient'
 import { initSync, live_advance, live_dispose, live_open, live_reset } from './wasm/pkg/frees.js'
 
 initSync({ module: readFileSync(new URL('./wasm/pkg/frees_bg.wasm', import.meta.url)) })
+
+describe('a timeline moves the pinned sliders', () => {
+  const sliders = [
+    { name: 'P_in', units: 'bar', value: 1 },
+    { name: 'T_set', units: 'C', value: 20 },
+    { name: 'k', units: '', value: 3 },
+  ]
+  const toBar = { scale: 1e-5, shift: 0 }
+
+  it('takes the newest value per name, converted into the slider unit', () => {
+    const values = timelineValues(['p_in = 1 [bar]', 'P_in = 200000 [Pa]', 'k = 5', 'other = 1'])
+    const { sliders: moved, missing } = followTimeline(sliders, values, (f, t) => (f === 'Pa' && t === 'bar' ? toBar : undefined))
+    expect(moved.map((s) => s.value)).toEqual([2, 20, 5])
+    expect(missing).toEqual([])
+  })
+
+  it('names a pair it cannot convert yet, and leaves a pair with no conversion', () => {
+    const values = timelineValues(['T_set = 300 [K]', 'P_in = 3 [kg]'])
+    const { sliders: moved, missing } = followTimeline(sliders, values, (f) => (f === 'kg' ? null : undefined))
+    expect(moved.map((s) => s.value)).toEqual([1, 20, 3])
+    expect(missing).toEqual(['K\u0000C'])
+  })
+})
 
 /** The live exports as a lab driver, on the main thread. */
 function direct(budgetMs = 1000): LabDriver & { session: () => number } {
