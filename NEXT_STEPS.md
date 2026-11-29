@@ -42,7 +42,7 @@ each item carries its own repro, and each fix lands with that repro as a test.
 - **Language changes need the owner.** A change to how existing documents parse waits for a decision, and lands with a migration-matrix row (§4) and a golden scan, as FX5 did.
 
 **Open follow-ups (each an *owner decision*).**
-- **FX6. Vector-valued time responses.** After #195, `step`/`impulse`/`lsim` are still superlinear in the sample count N (2.54 s and 796 MB at N = 2000): each of the N calls carries N numbers and re-simulates. One vector-valued call node per response would remove that. A non-constant time vector still takes the old path, and 25,000 equations is the generator's limit (N above about 20,000 is refused).
+- **FX6. Vector-valued time responses (the rest).** A regular `step`/`impulse` grid now goes into each call as three numbers, and the N calls share one simulation: at N = 2000, 3.41 s and 797 MB became 0.73 s and 353 MB, answers bit for bit. What remains is the flattener, which still writes every sample name into each of the N calls before the post-pass collapses them, and `lsim`, whose input `u` has no compact form (it gets the shared simulation only). One vector-valued call node per response would remove both. 25,000 equations is the generator's limit (N above about 20,000 is refused).
 
 **Process lessons from this cycle.**
 - **Stacked PRs:** when the base PR is squash-merged, merge `main` into the dependent branch rather than rebasing it. A rebase needs a force-push, and the agent sandbox blocks force-pushes.

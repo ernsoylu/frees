@@ -771,24 +771,68 @@ fn eval_discretize(name: &Name<'_>, args: &[f64]) -> Result<f64> {
 
 /// `<step|impulse>$<i>$<numInputs>$<N>` over the serialised model then the N
 /// time samples. Port of `evalTimeResponse`.
+/// A response's N samples, simulated once for the N calls that each pick one
+/// (FX6). The key is the call name without its index and the exact argument
+/// bits, so a hit is the answer a fresh simulation would give.
+/// ponytail: one entry; two responses evaluated alternately re-simulate, add
+/// entries if a profile shows it.
+fn memo_response(
+    name: &Name<'_>,
+    args: &[f64],
+    simulate: impl FnOnce() -> Result<Vec<f64>>,
+) -> Result<std::rc::Rc<Vec<f64>>> {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    type Entry = (String, Vec<u64>, Rc<Vec<f64>>);
+    thread_local!(static LAST: RefCell<Option<Entry>> = const { RefCell::new(None) });
+    let mut key: Vec<&str> = name.parts.clone();
+    if key.len() > 1 {
+        key.remove(1);
+    }
+    let key = key.join("$");
+    let bits: Vec<u64> = args.iter().map(|v| v.to_bits()).collect();
+    if let Some(y) = LAST.with_borrow(|last| {
+        last.as_ref()
+            .filter(|(k, b, _)| *k == key && *b == bits)
+            .map(|(_, _, y)| y.clone())
+    }) {
+        return Ok(y);
+    }
+    let y = Rc::new(simulate()?);
+    LAST.set(Some((key, bits, y.clone())));
+    Ok(y)
+}
+
+/// `step$<i>$<inputs>$<N>` over the model and the N time samples, or
+/// `…$<N>$g` over the model and a grid's `(form, a, p)` (see
+/// [`response::grid_samples`]).
 fn eval_time_response(kind: Kind, name: &Name<'_>, args: &[f64]) -> Result<f64> {
     let index = name.dim(1)?;
     let num_inputs = name.dim(2)?;
     let n_pts = name.dim(3)?;
-    let y = if num_inputs == 3 {
-        let len = args.len().saturating_sub(n_pts) / 2;
-        let mut a = Args::new(name.function, args);
-        let num = a.vector(len)?;
-        let den = a.vector(len)?;
-        let t = a.vector(n_pts)?;
-        response::response(kind, &num, &den, None, &t)?
-    } else {
-        let n = states_from_args(args.len().saturating_sub(n_pts))?;
-        let mut a = Args::new(name.function, args);
-        let (am, bv, cv, d) = read_siso_ss(&mut a, n)?;
-        let t = a.vector(n_pts)?;
-        response::response_ss(kind, &am, &bv, &cv, d, None, &t)?
-    };
+    let grid = name.parts.get(4) == Some(&"g");
+    let y = memo_response(name, args, || {
+        let model = &args[..args.len().saturating_sub(if grid { 3 } else { n_pts })];
+        let t = match (grid, &args[model.len()..]) {
+            (true, &[form, a, p]) => response::grid_samples(form, a, p, n_pts),
+            (true, _) => return Err(name.malformed()),
+            (false, samples) => samples.to_vec(),
+        };
+        if t.len() != n_pts {
+            return Err(name.malformed());
+        }
+        let mut a = Args::new(name.function, model);
+        if num_inputs == 3 {
+            let len = model.len() / 2;
+            let num = a.vector(len)?;
+            let den = a.vector(len)?;
+            response::response(kind, &num, &den, None, &t)
+        } else {
+            let n = states_from_args(model.len())?;
+            let (am, bv, cv, d) = read_siso_ss(&mut a, n)?;
+            response::response_ss(kind, &am, &bv, &cv, d, None, &t)
+        }
+    })?;
     pick1(&y, index, name.function)
 }
 
@@ -798,22 +842,24 @@ fn eval_lsim(name: &Name<'_>, args: &[f64]) -> Result<f64> {
     let index = name.dim(1)?;
     let num_inputs = name.dim(2)?;
     let n_pts = name.dim(3)?;
-    let y = if num_inputs == 4 {
-        let len = args.len().saturating_sub(2 * n_pts) / 2;
-        let mut a = Args::new(name.function, args);
-        let num = a.vector(len)?;
-        let den = a.vector(len)?;
-        let u = a.vector(n_pts)?;
-        let t = a.vector(n_pts)?;
-        response::response(Kind::Lsim, &num, &den, Some(&u), &t)?
-    } else {
-        let n = states_from_args(args.len().saturating_sub(2 * n_pts))?;
-        let mut a = Args::new(name.function, args);
-        let (am, bv, cv, d) = read_siso_ss(&mut a, n)?;
-        let u = a.vector(n_pts)?;
-        let t = a.vector(n_pts)?;
-        response::response_ss(Kind::Lsim, &am, &bv, &cv, d, Some(&u), &t)?
-    };
+    let y = memo_response(name, args, || {
+        if num_inputs == 4 {
+            let len = args.len().saturating_sub(2 * n_pts) / 2;
+            let mut a = Args::new(name.function, args);
+            let num = a.vector(len)?;
+            let den = a.vector(len)?;
+            let u = a.vector(n_pts)?;
+            let t = a.vector(n_pts)?;
+            response::response(Kind::Lsim, &num, &den, Some(&u), &t)
+        } else {
+            let n = states_from_args(args.len().saturating_sub(2 * n_pts))?;
+            let mut a = Args::new(name.function, args);
+            let (am, bv, cv, d) = read_siso_ss(&mut a, n)?;
+            let u = a.vector(n_pts)?;
+            let t = a.vector(n_pts)?;
+            response::response_ss(Kind::Lsim, &am, &bv, &cv, d, Some(&u), &t)
+        }
+    })?;
     pick1(&y, index, name.function)
 }
 
