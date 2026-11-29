@@ -58,7 +58,7 @@ export function buildReportHtml(
   h1 { font-size: 1.5rem; margin: 0 0 0.15rem; }
   h2 { font-size: 1.05rem; border-bottom: 1px solid #999; padding-bottom: 0.2rem; margin-top: 1.6rem; }
   .meta { color: #555; font-size: 0.85rem; margin-bottom: 0.4rem; }
-  .mono { font-family: 'Cascadia Code', Consolas, Menlo, monospace; font-size: 0.82rem; }
+  .mono { font-family: 'Geist Mono Variable', ui-monospace, Menlo, monospace; font-size: 0.82rem; }
   pre.doc { background: #f6f6f4; border: 1px solid #ddd; border-radius: 4px; padding: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   table { border-collapse: collapse; width: 100%; }
   th, td { border-bottom: 1px solid #e2e2e2; text-align: left; padding: 0.22rem 0.6rem 0.22rem 0; vertical-align: baseline; }

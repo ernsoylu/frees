@@ -1,0 +1,101 @@
+/* FREES 2 tokens (F2-1), one-to-one with the Figma file's `FREES 2 · Theme`
+   and `FREES 2 · Dimensions` collections. New UI reads these; Mantine's own
+   variables are pointed at them below so existing components follow. */
+
+:root {
+  --f2-space-1: 4px;
+  --f2-space-2: 8px;
+  --f2-space-3: 12px;
+  --f2-space-4: 16px;
+  --f2-space-6: 24px;
+  --f2-space-8: 32px;
+  --f2-radius-sm: 6px;
+  --f2-radius-md: 10px;
+  --f2-radius-lg: 14px;
+  --f2-elevation: 0 4px 16px -4px #0d0f1414, 0 1px 2px #0d0f140f;
+  --f2-elevation-2: 0 16px 40px -8px #0d0f1429, 0 2px 6px #0d0f1414;
+}
+
+:root,
+:root[data-mantine-color-scheme='light'] {
+  --f2-bg-app: #fafaf7;
+  --f2-bg-surface: #ffffff;
+  --f2-bg-subtle: #f2f2ec;
+  --f2-bg-hover: #f2f2ec;
+  --f2-border: #e4e3db;
+  --f2-border-strong: #cfcec5;
+  --f2-text: #15181d;
+  --f2-text-secondary: #5e646d;
+  --f2-text-muted: #606872;
+  --f2-accent: #087a5a;
+  --f2-accent-hover: #086e52;
+  --f2-accent-subtle: #e3f5ee;
+  --f2-accent-on: #ffffff;
+  --f2-focus: #12b886;
+  --f2-scrim: #15181d5c;
+  --f2-ok: #0a8f69;
+  --f2-ok-text: #086e52;
+  --f2-warn: #e0a100;
+  --f2-warn-text: #865b00;
+  --f2-warn-subtle: #fcf4dc;
+  --f2-error: #e5484d;
+  --f2-error-text: #b52d38;
+  --f2-error-subtle: #fdecec;
+  --f2-error-border: #f5c2c4;
+  --f2-info: #2f6feb;
+  --f2-info-text: #1f5bd1;
+  --f2-info-subtle: #e8f0fe;
+  --f2-danger: #c93a3f;
+  --f2-danger-hover: #b52d38;
+  --f2-code-unit: #4f46e5;
+  --f2-diff-added: #e9f7f1;
+  --f2-diff-removed: #fdf0f0;
+  --f2-symbol-ink: #1b1f25;
+  --f2-symbol-tile: #ffffff;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  --f2-bg-app: #0d0f12;
+  --f2-bg-surface: #15181d;
+  --f2-bg-subtle: #1b1f25;
+  --f2-bg-hover: #262b33;
+  --f2-border: #262b33;
+  --f2-border-strong: #353b44;
+  --f2-text: #fafaf7;
+  --f2-text-secondary: #a3a9b2;
+  --f2-text-muted: #8e949d;
+  --f2-accent: #34d3a6;
+  --f2-accent-hover: #7fe3c4;
+  --f2-accent-subtle: #0f2c25;
+  --f2-accent-on: #0d0f12;
+  --f2-focus: #34d3a6;
+  --f2-scrim: #00000099;
+  --f2-ok: #34d3a6;
+  --f2-ok-text: #34d3a6;
+  --f2-warn: #e0a100;
+  --f2-warn-text: #f0b429;
+  --f2-warn-subtle: #33290c;
+  --f2-error: #e5484d;
+  --f2-error-text: #ff8589;
+  --f2-error-subtle: #3a1719;
+  --f2-error-border: #5a2326;
+  --f2-info: #6b9bff;
+  --f2-info-text: #8db1ff;
+  --f2-info-subtle: #14213d;
+  --f2-danger: #e5484d;
+  --f2-danger-hover: #ff8589;
+  --f2-code-unit: #a5a8ff;
+  --f2-diff-added: #10261f;
+  --f2-diff-removed: #2a1416;
+  --f2-symbol-ink: #f2f2ec;
+  --f2-symbol-tile: #15181d;
+}
+
+/* Mantine's page-level variables, pointed at the tokens. */
+:root[data-mantine-color-scheme] {
+  --mantine-color-body: var(--f2-bg-app);
+  --mantine-color-text: var(--f2-text);
+  --mantine-color-dimmed: var(--f2-text-secondary);
+  --mantine-color-default-border: var(--f2-border);
+  --mantine-color-placeholder: var(--f2-text-muted);
+}
