@@ -85,13 +85,19 @@ describe('replEvaluate', () => {
   it('passes the expression and unit system through unchanged', async () => {
     engineReturns(ECHO)
     await replEvaluate('session-1', 'T_out', 'ENGLISH')
-    expect(evaluateMock).toHaveBeenCalledWith('T_out', 'ENGLISH')
+    expect(evaluateMock).toHaveBeenCalledWith('T_out', 'ENGLISH', false)
   })
 
   it('defaults the unit system to SI when the caller omits it', async () => {
     engineReturns(ECHO)
     await replEvaluate('session-1', 'T_out')
-    expect(evaluateMock).toHaveBeenCalledWith('T_out', 'SI')
+    expect(evaluateMock).toHaveBeenCalledWith('T_out', 'SI', false)
+  })
+
+  it('passes keepAns through, so a lookup leaves the REPL ans alone', async () => {
+    engineReturns(ECHO)
+    await replEvaluate('', 'map(0.5)', 'SI', true)
+    expect(evaluateMock).toHaveBeenCalledWith('map(0.5)', 'SI', true)
   })
 
   it('surfaces a missing workspace as data, not a rejection', async () => {

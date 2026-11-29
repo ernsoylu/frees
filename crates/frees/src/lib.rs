@@ -2193,6 +2193,7 @@ pub fn repl_evaluate(request_json: &str) -> String {
     struct ReplRequest {
         expression: String,
         unit_system: Option<String>,
+        keep_ans: bool,
     }
     let request: ReplRequest = match serde_json::from_str(request_json) {
         Ok(request) => request,
@@ -2214,7 +2215,7 @@ pub fn repl_evaluate(request_json: &str) -> String {
         .unit_system
         .as_deref()
         .map_or(UnitSystem::Si, parse_unit_system);
-    repl::evaluate(&request.expression, system)
+    repl::evaluate(&request.expression, system, request.keep_ans)
 }
 
 /// Drop the REPL's own variable overlays — all of them, or the one named.

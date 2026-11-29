@@ -4306,9 +4306,10 @@ interface BlockProps {
   power?: { net: number; color: string }
 }
 
-/** M4: a map table at one flow, against the last solve's workspace (worker 0, where the solve ran). */
+/** M4: a map table at one flow, against the last solve's workspace (worker 0, where the solve ran).
+ *  `keepAns`: the lookup must not replace the REPL's `ans`. */
 const evaluateTable = async (table: string, x: number) => {
-  const r = await replEvaluate('', `${table}(${x})`)
+  const r = await replEvaluate('', `${table}(${x})`, 'SI', true)
   return r.success ? r.value : null
 }
 

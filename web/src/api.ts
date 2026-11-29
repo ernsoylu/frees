@@ -548,9 +548,11 @@ export async function replEvaluate(
   _sessionId: string,
   expression: string,
   unitSystem: UnitSystem = 'SI',
+  /** Evaluate without storing the result in `ans` (a lookup the user did not type). */
+  keepAns = false,
 ): Promise<ReplResponse> {
   try {
-    return await wasmReplEvaluate(expression, unitSystem)
+    return await wasmReplEvaluate(expression, unitSystem, keepAns)
   } catch (e) {
     return {
       success: false,
